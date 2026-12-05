@@ -11127,6 +11127,39 @@ do -- A full bestiary, to reach the lines a modest one never does (first of a ki
   check(n > 20, "a full bestiary's lines are written (and scanned): " .. n)
 end
 
+do -- Marks a run rarely reaches (soaked, rock dust, hides, haunted eyes, a taint), each through the output scan.
+  local C = ns.Compose
+  local c = ns.cache
+  local keepW, keepL, keepR, keepSeed = c.world, c.life, c.rpgd, ns.char.seedName
+  local got = {}
+  local function try(label, f)
+    for i = 1, 4 do
+      ns.char.seedName = label .. i
+      local ok, r = pcall(f)
+      if ok and r then got[#got + 1] = type(r) == "table" and (r.TX or "") or tostring(r) end
+    end
+  end
+  local function shallow(t) local o = {} for k, v in pairs(t or {}) do o[k] = v end return o end
+  c.world = shallow(keepW); c.world.swimming = true
+  try("swim", function() return C.MarksGlance() end)
+  c.world = keepW
+  for _, kind in ipairs({ "mining", "skinning", "herbs" }) do
+    c.life = shallow(keepL); c.life.gatherRun = { kind = kind, n = 6, start = NOW - 600, last = NOW - 30 }
+    c.life.battleLast, c.life.duelLog, c.life.fishRun, c.life.madeRun, c.life.fall = nil, {}, nil, nil, nil
+    try(kind, function() return C.MarksGlance() end)
+  end
+  c.life = keepL
+  c.rpgd = shallow(keepR); c.rpgd.insanity = 60; c.rpgd.align = { taint = 60 }
+  try("mad", function() local t = {} for _, m in ipairs(C.NowMarks(c) or {}) do t[#t + 1] = (m.title or "") .. ": " .. (m.text or "") end return table.concat(t, " ") end)
+  c.rpgd = keepR
+  ns.char.seedName = keepSeed
+  local all = table.concat(got, " | ")
+  local want = { "wet", "dust", "hide", "herb", "haunted eyes", "something wrong" }
+  local missing = {}
+  for _, w in ipairs(want) do if not all:lower():find(w, 1, true) then missing[#missing + 1] = w end end
+  check(#got >= 10 and #missing == 0, "the rarer marks are written (and scanned): missing " .. table.concat(missing, ", ") .. " in " .. all:sub(1, 400))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
