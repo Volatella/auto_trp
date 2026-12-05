@@ -135,7 +135,7 @@ end
 -- time, say), with {placeholders} filled from vars. Pronoun tags are left for U.Pron.
 local function say(key, vars, which)
   local line = U.Pick(W.SAY[key], seed("say:" .. key .. ":" .. tostring(which or "")))
-  return (line:gsub("{(%a+)}", function(k) if vars and vars[k] ~= nil then return vars[k] end end))
+  return U.OfOf((line:gsub("{(%a+)}", function(k) if vars and vars[k] ~= nil then return vars[k] end end)))
 end
 
 local function firstName()
@@ -161,7 +161,7 @@ end
 local function ww(key, vars, which)
   local line = U.Pick(W.WAR[key], seed("war:" .. key .. ":" .. tostring(which or "")))
   if type(line) ~= "string" then return nil end
-  return (line:gsub("{([%a']+)}", function(k) if vars and vars[k] ~= nil then return vars[k] end end))
+  return U.OfOf((line:gsub("{([%a']+)}", function(k) if vars and vars[k] ~= nil then return vars[k] end end)))
 end
 Compose.WarWords = ww
 local function counted(n, one, many) return n == 1 and ("a " .. one) or (U.Number(n) .. " " .. (many or (one .. "s"))) end
@@ -291,6 +291,9 @@ local function seasoned(level, key)
   for _, b in ipairs(W.SEASONED) do
     if (level or 1) <= b.max then return U.Pick(b.words, seed(key)) end
   end
+  -- Past every band (or no number at all): the last.
+  local last = W.SEASONED[#W.SEASONED]
+  return last and U.Pick(last.words, seed(key))
 end
 
 local function deathCount(c)

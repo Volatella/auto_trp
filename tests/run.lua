@@ -11988,6 +11988,79 @@ do
   check(#bad == 0, "after the floods and a logout, nothing NaN or infinite is left to save: " .. table.concat(bad, "; "))
 end
 
+-- Odd game values: every game function the addon asks (through U.Call and U.CallAll) gives
+-- back NaN, infinity or a huge number in place of its numbers, one kind per round. The
+-- profile must still build without an error, and no "nan" or "inf" may show in it. It found
+-- Physical breaking on a level past every band (seasoned() gave nil), and the run-wide scan
+-- then caught "brought down hundreds of of the Horde's fighters" (U.Roughly's "hundreds of"
+-- before "{n} of"), which a real tally of 200 or more would say too.
+do
+  local C = ns.Compose
+  local names, seen = {}, {}
+  for _, f in ipairs({ "Core", "Compose", "Journal", "Mood", "TRP", "UI", "Runs", "Keepsakes",
+    "Sources/Calling", "Sources/Company", "Sources/Deeds", "Sources/Goals", "Sources/Kin", "Sources/Life",
+    "Sources/Pack", "Sources/Renown", "Sources/Road", "Sources/Self", "Sources/Style", "Sources/Trade",
+    "Sources/War", "Sources/Work", "Sources/World", "Sources/Bestiary", "Sources/Seasons", "Sources/Delves" }) do
+    local fh = io.open("AutoTRP/" .. f .. ".lua")
+    if fh then
+      local src = fh:read("*a"); fh:close()
+      for n in src:gmatch("U%.CallA?l?l?%(_?G?%.?([%a_][%w_]*)[,)]") do
+        if not seen[n] and type(_G[n]) == "function" and n ~= "pcall" and n ~= "error" then seen[n] = true; names[#names + 1] = n end
+      end
+    end
+  end
+  table.sort(names)
+  local keep = {}
+  for _, n in ipairs(names) do keep[n] = _G[n] end
+  local errs, shown, keepErr = {}, {}, ns.Error
+  ns.Error = function(w, e) errs[#errs + 1] = tostring(w) .. ": " .. tostring(e) end
+  for _, odd in ipairs({ 0 / 0, math.huge, -math.huge, 1e300 }) do
+    for _, n in ipairs(names) do
+      local f = keep[n]
+      _G[n] = function(...)
+        local r = { pcall(f, ...) }
+        if not r[1] then return nil end
+        for i = 2, #r do if type(r[i]) == "number" then r[i] = odd end end
+        return unpack(r, 2, table.maxn(r))
+      end
+    end
+    local ok, err = pcall(function()
+      C.SourcesChanged(); C.Refresh()
+      local sh = C.Sheet(true)
+      local function walk(v)
+        if type(v) == "string" then
+          local plain = v:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+          for w in plain:gmatch("%f[%a][%a]+%f[%A]") do
+            local lw = w:lower()
+            if lw == "nan" or lw == "inf" or lw == "infinity" then shown[#shown + 1] = tostring(odd) .. ": " .. plain:sub(1, 120) end
+          end
+        elseif type(v) == "table" then for _, x in pairs(v) do walk(x) end end
+      end
+      walk(sh)
+      ns.UI.Update(true)
+    end)
+    if not ok then errs[#errs + 1] = tostring(odd) .. " build: " .. tostring(err) end
+    for _, n in ipairs(names) do _G[n] = keep[n] end
+  end
+  ns.Error = keepErr
+  C.SourcesChanged(); C.Refresh()
+  check(#names > 30 and #errs == 0 and #shown == 0, "with NaN, infinite or huge numbers from all " .. #names
+    .. " game functions asked, the profile builds and shows no nan or inf: " .. table.concat(errs, " | ") .. " " .. table.concat(shown, " | "))
+end
+
+-- U.Roughly's "hundreds of" or "thousands of" filled into a "{n} of ..." line says "of" once.
+do
+  local C = ns.Compose
+  local line = C.WarWords("O_KILLS", { n = ns.U.Roughly(250), enemy = "Horde" }, "many")
+  local seen = {}
+  for k = 1, 40 do
+    local l = C.WarWords("O_KILLS", { n = ns.U.Roughly(200 + k * 100), enemy = "Horde" }, k)
+    if l and l:find(" of of ") then seen[#seen + 1] = l end
+  end
+  check(#seen == 0 and ns.U.OfOf("hundreds of of the Horde") == "hundreds of the Horde" and ns.U.OfOf("Of of them") == "Of them"
+    and ns.U.OfOf("of offerings") == "of offerings", "a rough count before \"of\" says it once: " .. tostring(line) .. " " .. table.concat(seen, " | "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
