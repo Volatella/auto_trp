@@ -18,6 +18,7 @@ ns.Sources.Life = L
 
 L.CAP = 60          -- named things kept per list (fish, crafts, emotes...); the least counted go first
 L.CAP_PEOPLE = 2000 -- people grouped with, kept only as a hash of the name, for counts
+L.CAP_GROUP_SEEN = 80 -- names kept for the group being counted (a 40-strong raid fits twice over)
 L.SETTLE = 3600     -- what's seen in the record's first hour was there before it (not news)
 
 local function store()
@@ -277,6 +278,14 @@ function L.Group(names)
       elseif (co.n or 0) < L.CAP_PEOPLE then co.people[h] = 1; co.n = (co.n or 0) + 1
       else co.more = (co.more or 0) + 1 end
     end
+  end
+  -- A group that lasts (a battleground's raid, a guild group all evening) sees people come and
+  -- go; past L.CAP_GROUP_SEEN names only those in it now are kept (one who left and comes back
+  -- after that counts again).
+  if U.Count(inGroup) > L.CAP_GROUP_SEEN then
+    local now = {}
+    for _, n in ipairs(names) do now[U.Hash(n)] = true end
+    co.cur = now
   end
 end
 -- How many times grouped with someone, by name (only asked for Social Diary friends).

@@ -11676,7 +11676,7 @@ do
     return per
   end
   local seed, uniq = 11, 0
-  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return math.floor(seed / 65536) % k + 1 end
   local keepErr, snaps = ns.Error, {}
   ns.Error = function() end
   for day = 1, 160 do
@@ -11740,7 +11740,7 @@ do
   end
   local uniq, seed, keepErr = 0, 5, ns.Error
   ns.Error = function() end
-  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return math.floor(seed / 65536) % k + 1 end
   local function fire(fr, e)
     local a = {}
     for i = 1, 8 do
@@ -11806,7 +11806,7 @@ do
   local keep = { CL = CombatLogGetCurrentEventInfo, keepErr = ns.Error }
   local log, uniq, seed = nil, 0, 9
   local me = UnitGUID("player")
-  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return math.floor(seed / 65536) % k + 1 end
   local function who()
     uniq = uniq + 1
     local r = rnd(4)
@@ -11846,6 +11846,120 @@ do
   CombatLogGetCurrentEventInfo, ns.Error = keep.CL, keep.keepErr
   table.sort(rows)
   check(#rows == 0 and calls > 10000, "a combat-log flood (" .. calls .. " lines): no saved record keeps growing: " .. table.concat(rows, " | "))
+end
+
+-- A unit flood: every round a new creature or player stands as the target, the mouseover, a
+-- nameplate, a party member and the NPC in a window; the unit events (target, mouseover,
+-- nameplates, group, gossip, merchant, trainer, quest, chat, duels...) fire for it and it is
+-- killed. The records kept from what the player sees (the bestiary, companions, people met)
+-- must stop growing. The two biggest caps (Life's people, Company's companions) are made
+-- small for the test so they fill within it. It found the group being counted (Life's
+-- company.cur) keeping every name ever in a group that never broke up; now bounded.
+do
+  local function count(v, seen)
+    if type(v) ~= "table" then return 1 end
+    if seen[v] then return 0 end
+    seen[v] = true
+    local n = 1
+    for _, x in pairs(v) do n = n + count(x, seen) end
+    return n
+  end
+  local function per()
+    local o = {}
+    for _, db in ipairs({ { "AutoTRPCharDB", AutoTRPCharDB }, { "AutoTRPDB", AutoTRPDB } }) do
+      for k, v in pairs(db[2]) do
+        o[db[1] .. "." .. k] = count(v, {})
+        if type(v) == "table" then for k2, v2 in pairs(v) do o[db[1] .. "." .. k .. "." .. tostring(k2)] = count(v2, {}) end end
+      end
+    end
+    return o
+  end
+  local L, Co = ns.Sources.Life, ns.Sources.Company
+  local NAMES = { "UnitName", "UnitGUID", "UnitLevel", "UnitExists", "UnitIsPlayer", "UnitCanAttack", "UnitClassification",
+    "UnitCreatureType", "UnitCreatureFamily", "UnitClass", "UnitRace", "UnitFactionGroup", "UnitHealth", "UnitHealthMax",
+    "UnitReaction", "UnitIsDeadOrGhost", "UnitPlayerControlled", "UnitIsUnit", "UnitIsInMyGuild", "UnitAffectingCombat",
+    "IsInGroup", "GetNumGroupMembers", "CombatLogGetCurrentEventInfo" }
+  local keep = {}
+  for _, k in ipairs(NAMES) do keep[k] = _G[k] end
+  local keepCaps, keepErr = { L.CAP_PEOPLE, Co.KEEP_COMPANIONS }, ns.Error
+  L.CAP_PEOPLE, Co.KEEP_COMPANIONS = 100, 60
+  local floodErrs = {}
+  ns.Error = function(w, e) floodErrs[tostring(w) .. ": " .. tostring(e)] = true end
+  local me = keep.UnitGUID("player")
+  local KINDS = { "Beast", "Humanoid", "Undead", "Demon", "Elemental", "Dragonkin", "Giant", "Mechanical", "Critter" }
+  local CLASSES = { "WARRIOR", "MAGE", "PRIEST", "ROGUE", "HUNTER", "DRUID", "PALADIN", "WARLOCK" }
+  local cur, round, seed = {}, 0, 3
+  -- (The high bits: an LCG's lowest bit only alternates.)
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return math.floor(seed / 65536) % k + 1 end
+  local function other(u) return u ~= "player" and u ~= nil end
+  UnitName = function(u) if other(u) then return cur.name end return keep.UnitName(u) end
+  UnitGUID = function(u) if other(u) then return cur.guid end return me end
+  UnitLevel = function(u) if other(u) then return cur.level end return keep.UnitLevel(u) end
+  UnitExists = function(u) return true end
+  UnitIsPlayer = function(u) if other(u) then return cur.player end return true end
+  UnitCanAttack = function(_, u) return not cur.player or cur.hostile end
+  UnitClassification = function() return cur.class end
+  UnitCreatureType = function(u) if other(u) and not cur.player then return cur.kind end end
+  UnitCreatureFamily = function(u) if other(u) and cur.kind == "Beast" then return "Family " .. (round % 50) end end
+  UnitClass = function(u) if other(u) and cur.player then return cur.cls, cur.cls end return keep.UnitClass(u) end
+  UnitRace = function(u) if other(u) and cur.player then return "Human", "Human" end return keep.UnitRace(u) end
+  UnitFactionGroup = function(u) if other(u) and cur.player then return cur.hostile and "Horde" or "Alliance" end return "Alliance" end
+  UnitHealth = function() return 50 end
+  UnitHealthMax = function() return 100 end
+  UnitReaction = function() return cur.hostile and 2 or 5 end
+  UnitIsDeadOrGhost = function() return false end
+  UnitPlayerControlled = function(u) return other(u) and cur.player or false end
+  UnitIsUnit = function(a, b) return a == b end
+  UnitIsInMyGuild = function() return cur.guild end
+  UnitAffectingCombat = function() return false end
+  IsInGroup = function() return true end
+  GetNumGroupMembers = function() return 3 end
+  local log
+  CombatLogGetCurrentEventInfo = function() return unpack(log, 1, 15) end
+  local function newOne()
+    round = round + 1
+    NOW = NOW + 20
+    local player = rnd(2) == 1
+    cur = { player = player, level = rnd(60), class = ({ "normal", "elite", "rare", "rareelite", "worldboss" })[rnd(5)],
+      kind = KINDS[rnd(#KINDS)], cls = CLASSES[rnd(#CLASSES)], hostile = rnd(2) == 1, guild = rnd(3) == 1 }
+    if player then cur.name, cur.guid = "Pal" .. round, "Player-" .. round .. "-00" .. round
+    else cur.name, cur.guid = "Creature " .. round, "Creature-0-1-0-1-" .. (10000 + round) .. "-00" .. round end
+  end
+  local EVENTS = {
+    { "PLAYER_TARGET_CHANGED" }, { "UPDATE_MOUSEOVER_UNIT" }, { "NAME_PLATE_UNIT_ADDED", "nameplate1" },
+    { "GROUP_ROSTER_UPDATE" }, { "PLAYER_REGEN_DISABLED" }, { "GOSSIP_SHOW" }, { "MERCHANT_SHOW" }, { "MERCHANT_CLOSED" },
+    { "TRAINER_SHOW" }, { "TRAINER_CLOSED" }, { "QUEST_DETAIL" }, { "PETITION_SHOW" }, { "DUEL_REQUESTED", "name" },
+  }
+  local CHATS = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_EMOTE", "CHAT_MSG_TEXT_EMOTE" }
+  local function one()
+    newOne()
+    for _, e in ipairs(EVENTS) do
+      local a = e[2] == "name" and cur.name or e[2]
+      pcall(event, e[1], a)
+    end
+    for _, c in ipairs(CHATS) do
+      pcall(event, c, cur.name .. " waves at you. Hello " .. round, cur.name .. "-Realm", "Common", "", cur.name, "", 0, 0, "", 0, round, cur.guid)
+    end
+    log = { NOW, "PARTY_KILL", false, me, "Aldric", 0x511, 0, cur.guid, cur.name, cur.player and 0x548 or 0xa48, 0, 0, "", 0, 0 }
+    pcall(event, "COMBAT_LOG_EVENT_UNFILTERED")
+    log = { NOW, "UNIT_DIED", false, "", "", 0, 0, cur.guid, cur.name, cur.player and 0x548 or 0xa48, 0, 0, "", 0, 0 }
+    pcall(event, "COMBAT_LOG_EVENT_UNFILTERED")
+    pcall(event, "PLAYER_REGEN_ENABLED")
+  end
+  for _ = 1, 1000 do one() end
+  local mid = per()
+  for _ = 1, 300 do one() end
+  local rows = {}
+  for k, v in pairs(per()) do
+    local journal = k:find("^AutoTRPCharDB%.journal") ~= nil
+    if not journal and v - (mid[k] or 0) > 30 then rows[#rows + 1] = k .. " " .. (mid[k] or 0) .. " -> " .. v end
+  end
+  table.sort(rows)
+  for _, k in ipairs(NAMES) do _G[k] = keep[k] end
+  L.CAP_PEOPLE, Co.KEEP_COMPANIONS, ns.Error = keepCaps[1], keepCaps[2], keepErr
+  for x in pairs(floodErrs) do rows[#rows + 1] = "error: " .. x end
+  check(#rows == 0 and round == 1300, "a unit flood (" .. round .. " new creatures and players seen, met and killed): no saved record keeps growing: " .. table.concat(rows, " | "))
+  ns.Compose.SourcesChanged(); ns.Compose.Refresh()
 end
 
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
