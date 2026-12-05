@@ -12061,6 +12061,49 @@ do
     and ns.U.OfOf("of offerings") == "of offerings", "a rough count before \"of\" says it once: " .. tostring(line) .. " " .. table.concat(seen, " | "))
 end
 
+-- A veteran: every count kept (not times, levels, ids or settings) made 7, 40 and 300 times
+-- larger, and the profile built under each, so the wording for big tallies (hundreds,
+-- thousands) goes through the run-wide scan. Put back after.
+do
+  local C = ns.Compose
+  local function copy(v, seen)
+    if type(v) ~= "table" then return v end
+    seen = seen or {}
+    if seen[v] then return seen[v] end
+    local o = {}
+    seen[v] = o
+    for k, x in pairs(v) do o[k] = copy(x, seen) end
+    return o
+  end
+  local SKIP = { t = true, first = true, last = true, since = true, level = true, lvl = true, id = true, seed = true,
+    at = true, start = true, started = true, ended = true, day = true, scanned = true, mine = true, diff = true, q = true,
+    quality = true, version = true, slot = true, upLo = true, upHi = true, before = true, born = true, until_ = true }
+  local function scale(v, f, seen)
+    if type(v) ~= "table" or seen[v] then return end
+    seen[v] = true
+    for k, x in pairs(v) do
+      if type(x) == "number" then
+        local name = type(k) == "string" and k:lower() or ""
+        if x >= 1 and x < 1e6 and x == math.floor(x) and not SKIP[name] and not name:find("time") and not name:find("level")
+          and not name:find("^t%u") and not name:find("at$") then v[k] = x * f end
+      elseif type(x) == "table" then scale(x, f, seen) end
+    end
+  end
+  local keep = copy(ns.char)
+  local errs = {}
+  for _, f in ipairs({ 7, 40, 300 }) do
+    for k in pairs(ns.char) do ns.char[k] = nil end
+    for k, v in pairs(copy(keep)) do ns.char[k] = v end
+    scale(ns.char, f, {})
+    local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); C.Sheet(true); ns.UI.Update(true) end)
+    if not ok then errs[#errs + 1] = f .. ": " .. tostring(err) end
+  end
+  for k in pairs(ns.char) do ns.char[k] = nil end
+  for k, v in pairs(keep) do ns.char[k] = v end
+  C.SourcesChanged(); C.Refresh()
+  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger) builds (and is scanned): " .. table.concat(errs, " | "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
