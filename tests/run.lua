@@ -12134,6 +12134,14 @@ do
   -- (Then every count set to exactly 1, and to 2: the newcomer's singular and small-count wording.)
   -- (Currently within its cap, each glance's text within its own, by the letters shown.)
   local function shown(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("{col:%x+}", ""):gsub("{/col}", "")) end
+  -- (And the whole written profile under 12 KB, well below TRP3's size warning, as at line ~9900.)
+  local biggest = 0
+  local function profileSize(v)
+    if type(v) == "string" then return #v + 2 elseif type(v) ~= "table" then return #tostring(v) + 1 end
+    local n = 2
+    for k, x in pairs(v) do n = n + profileSize(k) + profileSize(x) + 1 end
+    return n
+  end
   local function tooLong(sh, label)
     if #shown(sh.currently) > C.CURRENTLY_MAX then errs[#errs + 1] = label .. ": Currently " .. #shown(sh.currently) end
     for _, g in pairs(sh.glances or {}) do
@@ -12148,7 +12156,10 @@ do
       for k in pairs(ns.char) do ns.char[k] = nil end
       for k, v in pairs(copy(base[2])) do ns.char[k] = v end
       scale(ns.char, f, {})
-      local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); tooLong(C.Sheet(true), base[1] .. " " .. f); ns.UI.Update(true) end)
+      local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); tooLong(C.Sheet(true), base[1] .. " " .. f); ns.UI.Update(true)
+        local bytes = profileSize(ns.TRP.Managed() or {})
+        if bytes >= 12000 then errs[#errs + 1] = base[1] .. " " .. f .. ": the profile is " .. bytes .. " bytes" end
+        biggest = math.max(biggest, bytes) end)
       if not ok then errs[#errs + 1] = base[1] .. " " .. f .. ": " .. tostring(err) end
     end
   end
@@ -12172,7 +12183,7 @@ do
   for k in pairs(ns.char) do ns.char[k] = nil end
   for k, v in pairs(keep) do ns.char[k] = v end
   C.SourcesChanged(); C.Refresh()
-  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned), Currently and the glances within their caps: " .. table.concat(errs, " | "))
+  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned), Currently and the glances within their caps, the profile under 12 KB (at most " .. biggest .. " bytes): " .. table.concat(errs, " | "))
 end
 
 -- The foes-by-kind statistic says "one beast", not "one beasts", for a kind killed once.
