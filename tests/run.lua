@@ -11962,6 +11962,32 @@ do
   ns.Compose.SourcesChanged(); ns.Compose.Refresh()
 end
 
+-- At logout, the last handler lets go of anything the game couldn't write back (NaN or
+-- infinite numbers, from a game value or a sum gone wrong, and keys it can't save). It is
+-- registered at ADDON_LOADED, after every file's own logout handler. Then nothing odd is left.
+do
+  local nan, inf = 0 / 0, math.huge
+  ns.char.life = ns.char.life or {}
+  ns.char.life.testOdd = { a = nan, b = inf, c = -inf, d = 5, [inf] = "x", e = { f = nan, g = "ok" } }
+  local list = ns.char.life.testOdd
+  event("PLAYER_LOGOUT")
+  check(list.a == nil and list.b == nil and list.c == nil and list[inf] == nil and list.e.f == nil
+    and list.d == 5 and list.e.g == "ok", "at logout, NaN and infinite numbers are let go; the rest is kept")
+  ns.char.life.testOdd = nil
+  local bad = {}
+  local function walk(v, path, seen)
+    if type(v) == "number" and ns.U.OddNumber(v) then bad[#bad + 1] = path end
+    if type(v) ~= "table" or seen[v] then return end
+    seen[v] = true
+    for k, x in pairs(v) do
+      if ns.U.OddNumber(k) then bad[#bad + 1] = path .. "[odd key]" end
+      walk(x, path .. "." .. tostring(k), seen)
+    end
+  end
+  walk(AutoTRPDB, "AutoTRPDB", {}); walk(AutoTRPCharDB, "AutoTRPCharDB", {})
+  check(#bad == 0, "after the floods and a logout, nothing NaN or infinite is left to save: " .. table.concat(bad, "; "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
