@@ -288,6 +288,8 @@ local ONE_OK = { is = true, was = true, has = true, does = true, goes = true, ke
 do
   local scannedText = {}
   local function scanOut(name, v, depth)
+    -- (Paused while a test feeds the player's own odd words through, as the slash fuzz does.)
+    if SCAN_PAUSED then return end
     if type(v) == "string" then
       composeSeen = composeSeen + 1
       -- (Most outputs repeat across the run: each distinct text is checked once.)
@@ -12120,6 +12122,49 @@ do
   check((k:find("%f[%w]1 beast%f[%A]") or k:find("%f[%w]one beast%f[%A]")) and (k:find("1 machine%f[%A]") or k:find("one machine%f[%A]"))
     and (k:find("3 demons") or k:find("three demons")),
     "a kind killed once is said in the singular: " .. k)
+end
+
+-- Every /atrp command with odd words after it (pattern characters, brackets, quotes, colour
+-- codes, accents, 400 letters, numbers out of range): the slash handler isn't under pcall, so
+-- an error would reach the player. Everything it changes (settings, records, profiles) is put
+-- back after.
+do
+  local function copy(v, seen)
+    if type(v) ~= "table" then return v end
+    seen = seen or {}
+    if seen[v] then return seen[v] end
+    local o = {}
+    seen[v] = o
+    for k, x in pairs(v) do o[k] = copy(x, seen) end
+    return o
+  end
+  local function put(dst, src) for k in pairs(dst) do dst[k] = nil end; for k, v in pairs(src) do dst[k] = v end end
+  local keepDB, keepChar, keepProfiles = copy(ns.db), copy(ns.char), copy(profiles)
+  local keepPrint, out = ns.Print, 0
+  ns.Print = function() out = out + 1 end
+  -- (What's typed here is the player's own words, odd on purpose: not the addon's wording.)
+  SCAN_PAUSED = true
+  local CMDS = { "", "all", "badge", "claim", "config", "days", "feel", "help", "intent", "journal", "log", "name", "names",
+    "off", "on", "preview", "release", "restore", "setup", "slot", "spells", "status", "update", "use", "welcome", "why",
+    "settings", "nosuch" }
+  local ARGS = { "", "%", "%%", "%s", "(", ")", "[", "]", "[a-", "^$", ".*", "\"", "'", "|cffff0000red|r", "|", "\\",
+    "Ñoño Ærøskøbing", "  ", string.rep("x", 400), "0", "-1", "99999999", "1e999", "nan", "history %d", "marks 0",
+    "marks 99", "off off", "on %", "currently (", "history [", "all off", "all on" }
+  local errs, n = {}, 0
+  for _, c in ipairs(CMDS) do
+    for _, a in ipairs(ARGS) do
+      n = n + 1
+      local ok, err = pcall(SlashCmdList.AUTOTRP, (c .. " " .. a))
+      if not ok then errs[#errs + 1] = "/atrp " .. c .. " " .. a:sub(1, 20) .. ": " .. tostring(err) end
+      -- (Each command starts from the same place.)
+      put(ns.db, copy(keepDB)); put(ns.char, copy(keepChar))
+    end
+  end
+  ns.Print, SCAN_PAUSED = keepPrint, nil
+  put(ns.db, keepDB); put(ns.char, keepChar); put(profiles, keepProfiles)
+  ns.Compose.SourcesChanged(); ns.Compose.Refresh()
+  table.sort(errs)
+  check(#errs == 0 and n > 800, "every /atrp command with odd words after it (" .. n .. " tried) raises no error: " .. table.concat(errs, " | ", 1, math.min(#errs, 6)))
 end
 
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
