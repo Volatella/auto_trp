@@ -11237,6 +11237,28 @@ do -- In each list of ways to say a thing, the lines agree on ending with a stop
   check(lists > 1000 and #odd == 0, "each of the " .. lists .. " word lists agrees on its full stops: " .. table.concat(odd, " | "))
 end
 
+do -- ...and on opening with a capital (a sentence) or not (a piece of one): a lone odd one is a slip.
+  local seen, odd = {}, {}
+  local function opensUp(v) return v:gsub("^[\"'%(]+", ""):find("^%u") ~= nil end
+  local function walk(t, path, d)
+    if seen[t] or d > 6 then return end
+    seen[t] = true
+    local strs, up = {}, 0
+    for _, v in ipairs(t) do
+      -- (A line opening on a {slot} or a name could go either way, so only the rest are counted.)
+      if type(v) == "string" and v:find("%a %a") and not v:find("^[\"'%(]*{") then
+        strs[#strs + 1] = v; if opensUp(v) then up = up + 1 end
+      end
+    end
+    if #strs >= 4 and (up == 1 or up == #strs - 1) then
+      for _, v in ipairs(strs) do if opensUp(v) == (up == 1) then odd[#odd + 1] = path .. ": " .. v:sub(1, 60) end end
+    end
+    for k, v in pairs(t) do if type(v) == "table" then walk(v, path .. "." .. tostring(k), d + 1) end end
+  end
+  walk(ns.Words, "Words", 0)
+  check(#odd == 0, "each word list agrees on opening with a capital or not: " .. table.concat(odd, " | "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
