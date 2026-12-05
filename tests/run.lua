@@ -11431,6 +11431,29 @@ do
   C.Refresh()
 end
 
+-- Classic Era asks for the guild roster through C_GuildInfo.GuildRoster; the old global
+-- GuildRoster may be gone. Neither was in the mock, so the request was never seen. A guild
+-- change asks at once, but never more than once a minute (asking can itself bring another
+-- PLAYER_GUILD_UPDATE), whichever call the client has.
+do
+  local keep = { IsInGuild = IsInGuild, GuildRoster = GuildRoster, C_GuildInfo = C_GuildInfo, NOW = NOW }
+  IsInGuild = function() return true end
+  for _, shape in ipairs({ "C_GuildInfo", "GuildRoster" }) do
+    local asked = 0
+    if shape == "C_GuildInfo" then C_GuildInfo, GuildRoster = { GuildRoster = function() asked = asked + 1 end }, nil
+    else C_GuildInfo, GuildRoster = nil, function() asked = asked + 1 end end
+    NOW = NOW + 3600
+    event("PLAYER_GUILD_UPDATE", "player")
+    check(asked == 1, shape .. ": a guild change asks for the roster: " .. asked)
+    event("PLAYER_GUILD_UPDATE", "player"); event("PLAYER_GUILD_UPDATE", "player")
+    check(asked == 1, shape .. ": the answer's own guild update doesn't ask again at once: " .. asked)
+    NOW = NOW + 61
+    event("PLAYER_GUILD_UPDATE", "player")
+    check(asked == 2, shape .. ": a minute on, a guild change asks again: " .. asked)
+  end
+  IsInGuild, GuildRoster, C_GuildInfo, NOW = keep.IsInGuild, keep.GuildRoster, keep.C_GuildInfo, keep.NOW
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
