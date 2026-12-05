@@ -11259,6 +11259,36 @@ do -- ...and on opening with a capital (a sentence) or not (a piece of one): a l
   check(#odd == 0, "each word list agrees on opening with a capital or not: " .. table.concat(odd, " | "))
 end
 
+do -- Every event, 30 times over, with odd arguments (nothing, numbers, empty and long text, a table): no handler
+  -- errors, and the profile still builds after.
+  local C = ns.Compose
+  local vals = { false, 0, -1, 1.5, "", "x", "player", "Hogger", "|cffff0000junk|r", string.rep("a", 300), true, {} }
+  local errs, n, seed = {}, 0, 7
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
+  -- (The addon catches a handler's error and reports it through ns.Error, so that's where to look.)
+  local keepErr, caught = ns.Error, {}
+  ns.Error = function(where, err) caught[tostring(where) .. ": " .. tostring(err)] = true end
+  for _ = 1, 30 do
+    for _, fr in ipairs(frames) do
+      for e in pairs(fr.events) do
+        if fr.scripts.OnEvent then
+          local a = {}
+          for i = 1, 6 do local v = vals[rnd(#vals)]; if v ~= false then a[i] = v end end
+          n = n + 1
+          local ok, err = pcall(fr.scripts.OnEvent, fr, e, a[1], a[2], a[3], a[4], a[5], a[6])
+          if not ok then errs[#errs + 1] = e .. ": " .. tostring(err) end
+        end
+      end
+    end
+  end
+  local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); C.Sheet() end)
+  if not ok then errs[#errs + 1] = "rebuild: " .. tostring(err) end
+  ns.Error = keepErr
+  for k in pairs(caught) do errs[#errs + 1] = k end
+  table.sort(errs)
+  check(n > 1000 and #errs == 0, "every event with odd arguments (" .. n .. " calls) raises no error: " .. table.concat(errs, " | "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
