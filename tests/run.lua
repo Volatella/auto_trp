@@ -12142,7 +12142,13 @@ do
     for k, x in pairs(v) do n = n + profileSize(k) + profileSize(x) + 1 end
     return n
   end
+  local longestHistory = 0
   local function tooLong(sh, label)
+    -- (History's story keeps to Compose.HISTORY_BUDGET, a little over at most: the news, roots
+    -- and drives are never shed. Headings and tags aren't counted.)
+    local h = shown(sh.history):gsub("{h%d[^}]*}.-{/h%d}", ""):gsub("{[^}]*}", "")
+    longestHistory = math.max(longestHistory, #h)
+    if #h > C.HISTORY_BUDGET + 400 then errs[#errs + 1] = label .. ": History " .. #h .. " letters" end
     if #shown(sh.currently) > C.CURRENTLY_MAX then errs[#errs + 1] = label .. ": Currently " .. #shown(sh.currently) end
     for _, g in pairs(sh.glances or {}) do
       if type(g) == "table" and #shown(g.TX) > C.GLANCE_MAX then errs[#errs + 1] = label .. ": glance " .. tostring(g.TI) .. " " .. #shown(g.TX) end
@@ -12183,7 +12189,7 @@ do
   for k in pairs(ns.char) do ns.char[k] = nil end
   for k, v in pairs(keep) do ns.char[k] = v end
   C.SourcesChanged(); C.Refresh()
-  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned), Currently and the glances within their caps, the profile under 12 KB (at most " .. biggest .. " bytes): " .. table.concat(errs, " | "))
+  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned), Currently and the glances within their caps, the profile under 12 KB (at most " .. biggest .. " bytes), History near its budget (at most " .. longestHistory .. " letters): " .. table.concat(errs, " | "))
 end
 
 -- The foes-by-kind statistic says "one beast", not "one beasts", for a kind killed once.
