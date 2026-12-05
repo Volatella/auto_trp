@@ -12294,6 +12294,50 @@ do
   check(#errs == 0 and built == 36, "every class's calling at 1, 3, 250 and 5,000 of each tally builds (and is scanned): " .. table.concat(errs, " | "))
 end
 
+-- The README's "Currently and the glances update at most every 15 seconds" and "nothing is
+-- written in combat", as behaviour: the zone changes every two seconds for two minutes and an
+-- update is asked each time; the fast fields are written at least 15 seconds apart. Then in a
+-- fight, however much changes, nothing is written.
+do
+  local origApply, writes = ns.TRP.Apply, {}
+  ns.TRP.Apply = function(values, only)
+    local changed, why, diff = origApply(values, only)
+    if type(changed) == "table" and #changed > 0 then writes[#writes + 1] = { t = NOW, f = changed } end
+    return changed, why, diff
+  end
+  local keepZone, keepCombat = state.zone, UnitAffectingCombat
+  local zones = { "Elwynn Forest", "Westfall", "Redridge Mountains", "Duskwood", "Loch Modan", "Dun Morogh" }
+  local fastT = {}
+  NOW = NOW + 3600
+  for k = 1, 60 do
+    NOW = NOW + 2
+    state.zone = zones[k % #zones + 1]
+    ns.Compose.SourcesChanged()
+    ns.UI.Update(false, false)
+  end
+  for _, w in ipairs(writes) do
+    for _, f in ipairs(w.f) do if f == "currently" or f:find("^glance_") then fastT[#fastT + 1] = w.t; break end end
+  end
+  local tooSoon = 0
+  for k = 2, #fastT do if fastT[k] - fastT[k - 1] < ns.db.currentlyEvery then tooSoon = tooSoon + 1 end end
+  check(#fastT >= 4 and tooSoon == 0, "over two minutes of changes, Currently and the glances are written " .. #fastT
+    .. " times, never sooner than " .. ns.db.currentlyEvery .. " seconds apart (" .. tooSoon .. " too soon)")
+  -- In a fight: nothing written, forced or not, whatever changes.
+  writes = {}
+  UnitAffectingCombat = function(u) return u == "player" end
+  for k = 1, 20 do
+    NOW = NOW + 30
+    state.zone = zones[k % #zones + 1]
+    ns.Compose.SourcesChanged()
+    ns.UI.Update(k % 2 == 0, false)
+    ns.UI.React()
+  end
+  check(#writes == 0, "in a fight nothing is written, even forced (" .. #writes .. " writes)")
+  UnitAffectingCombat, state.zone = keepCombat, keepZone
+  ns.TRP.Apply = origApply
+  ns.Compose.SourcesChanged(); ns.UI.Update(true)
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
