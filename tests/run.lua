@@ -11311,6 +11311,41 @@ do -- Every ticker the addon starts (the once-a-minute records, the mount check,
   check(#tickers >= 8 and ran == #tickers * 5 and ok, "every ticker runs (" .. #tickers .. " of them, 5 rounds; " .. drained .. " waiting timers too) and the profile builds after")
 end
 
+do -- Every script on Auto TRP's windows (each button clicked, each field typed in and left, each tip shown and
+  -- hidden, each drag) runs without an error; the settings it flips are put back after.
+  local function copy(t, seen)
+    if type(t) ~= "table" then return t end
+    seen = seen or {}
+    if seen[t] then return seen[t] end
+    local o = {}
+    seen[t] = o
+    for k, v in pairs(t) do o[k] = copy(v, seen) end
+    return o
+  end
+  local function restore(into, from)
+    for k in pairs(into) do if from[k] == nil then into[k] = nil end end
+    for k, v in pairs(from) do
+      if type(v) == "table" and type(into[k]) == "table" then restore(into[k], v) else into[k] = v end
+    end
+  end
+  local keepDb, keepChar, keepTip = copy(ns.db), copy(ns.char), GameTooltip
+  GameTooltip = setmetatable({}, { __index = function() return function() end end })
+  local errs, n = {}, 0
+  for _, fr in ipairs(frames) do
+    for name, fn in pairs(fr.scripts or {}) do
+      if name ~= "OnEvent" and type(fn) == "function" then
+        n = n + 1
+        local ok, err = pcall(fn, fr, "LeftButton", true)
+        if not ok then errs[#errs + 1] = name .. ": " .. tostring(err) end
+      end
+    end
+  end
+  GameTooltip = keepTip
+  restore(ns.db, keepDb); restore(ns.char, keepChar)
+  ns.Compose.SourcesChanged(); ns.Compose.Refresh()
+  check(n > 300 and #errs == 0, "every script on Auto TRP's windows (" .. n .. ") runs without an error: " .. table.concat(errs, " | "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
