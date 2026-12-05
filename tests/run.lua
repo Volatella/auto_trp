@@ -11775,6 +11775,79 @@ do
     and not ns.Sources.Life.LevelNumber("x") and not ns.Sources.Life.LevelNumber(0), "a level is a whole number from 1 to 100")
 end
 
+-- A combat-log flood: each kind of line the addon reads (kills, deaths, damage, casts, heals,
+-- auras, interrupts, summons...), 600 of each with ever-new names, creatures, spells and
+-- players, the player as the source of most, then 200 more; in the last round no saved
+-- record may still be growing. Kills, foes, spells and the bestiary are kept from these.
+do
+  local function count(v, seen)
+    if type(v) ~= "table" then return 1 end
+    if seen[v] then return 0 end
+    seen[v] = true
+    local n = 1
+    for _, x in pairs(v) do n = n + count(x, seen) end
+    return n
+  end
+  local function per()
+    local o = {}
+    for _, db in ipairs({ { "AutoTRPCharDB", AutoTRPCharDB }, { "AutoTRPDB", AutoTRPDB } }) do
+      for k, v in pairs(db[2]) do
+        o[db[1] .. "." .. k] = count(v, {})
+        if type(v) == "table" then for k2, v2 in pairs(v) do o[db[1] .. "." .. k .. "." .. tostring(k2)] = count(v2, {}) end end
+      end
+    end
+    return o
+  end
+  local SUBS = { "UNIT_DIED", "PARTY_KILL", "SWING_DAMAGE", "SPELL_DAMAGE", "RANGE_DAMAGE", "SPELL_CAST_SUCCESS",
+    "SPELL_CAST_START", "SPELL_HEAL", "SPELL_AURA_APPLIED", "SPELL_AURA_REMOVED", "SPELL_INTERRUPT", "SPELL_DISPEL",
+    "SPELL_RESURRECT", "SPELL_SUMMON", "SPELL_CREATE", "SPELL_MISSED", "SWING_MISSED", "ENVIRONMENTAL_DAMAGE",
+    "SPELL_PERIODIC_DAMAGE", "SPELL_ENERGIZE", "SPELL_STOLEN", "SPELL_INSTAKILL", "UNIT_DESTROYED", "SPELL_EXTRA_ATTACKS" }
+  local FLAGS = { 0x511, 0x548, 0xa48, 0x10a48, 0x408, 0x402, 0x1148, 0x2111 }
+  local keep = { CL = CombatLogGetCurrentEventInfo, keepErr = ns.Error }
+  local log, uniq, seed = nil, 0, 9
+  local me = UnitGUID("player")
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
+  local function who()
+    uniq = uniq + 1
+    local r = rnd(4)
+    if r <= 2 then return me, "Aldric", 0x511 end
+    if r == 3 then return "Creature-0-1-0-1-" .. uniq .. "-0000" .. uniq, "Beast " .. uniq, FLAGS[rnd(#FLAGS)] end
+    return "Player-" .. uniq .. "-0001", "Stranger" .. uniq, FLAGS[rnd(#FLAGS)]
+  end
+  CombatLogGetCurrentEventInfo = function() return unpack(log, 1, 24) end
+  ns.Error = function() end
+  local rows, calls = {}, 0
+  for _, sub in ipairs(SUBS) do
+    local function one()
+      NOW = NOW + 3
+      local sg, sn, sf = who()
+      local dg, dn, df = who()
+      if rnd(2) == 1 and sg == me and dg == me then dg, dn, df = "Creature-0-1-0-1-" .. uniq .. "-1", "Foe " .. uniq, 0xa48 end
+      uniq = uniq + 1
+      log = { NOW, sub, false, sg, sn, sf, 0, dg, dn, df, 0, 1000 + uniq, "Spell " .. uniq, rnd(64), rnd(500), rnd(50),
+        rnd(64), 0, 0, 0, false, false, false, false }
+      if sub == "SWING_DAMAGE" or sub == "SWING_MISSED" then log[12], log[13] = rnd(500), rnd(10) end
+      if sub == "ENVIRONMENTAL_DAMAGE" then log[12] = ({ "Falling", "Drowning", "Fire", "Lava", "Fatigue", "Slime" })[rnd(6)] end
+      if sub:find("AURA") then log[15] = rnd(2) == 1 and "BUFF" or "DEBUFF" end
+      pcall(event, "COMBAT_LOG_EVENT_UNFILTERED")
+      calls = calls + 1
+      -- (Fights end now and then: that's when the kill tally is trimmed.)
+      if calls % 50 == 0 then pcall(event, "PLAYER_REGEN_ENABLED") end
+    end
+    -- (Kills fill the tally to its cap and slack first: Deeds.KEEP_KILL_NAMES + 100.)
+    for _ = 1, sub == "PARTY_KILL" and 2000 or 600 do one() end
+    local mid = per()
+    for _ = 1, 200 do one() end
+    for k, v in pairs(per()) do
+      local journal = k:find("^AutoTRPCharDB%.journal") ~= nil
+      if not journal and v - (mid[k] or 0) > 30 then rows[#rows + 1] = sub .. ": " .. k .. " " .. (mid[k] or 0) .. " -> " .. v end
+    end
+  end
+  CombatLogGetCurrentEventInfo, ns.Error = keep.CL, keep.keepErr
+  table.sort(rows)
+  check(#rows == 0 and calls > 10000, "a combat-log flood (" .. calls .. " lines): no saved record keeps growing: " .. table.concat(rows, " | "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
