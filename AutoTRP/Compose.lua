@@ -4607,18 +4607,31 @@ function Compose.Glances(mood, withAmbition)
   return gl
 end
 
+-- Every text of the sheet, last of all: "hundreds of" (U.Roughly) before a line's own "of"
+-- ("raised {n} of the fallen") says it once, wherever the line was filled.
+local function tidySheet(t, seen)
+  seen = seen or {}
+  if seen[t] then return t end
+  seen[t] = true
+  for k, v in pairs(t) do
+    if type(v) == "string" then t[k] = U.OfOf(v)
+    elseif type(v) == "table" then tidySheet(v, seen) end
+  end
+  return t
+end
+
 function Compose.Sheet(fresh, mood, only)
   if not fresh then Compose.Refresh() end
   mood = mood or ns.Mood.Current(ns.cache.world)
   local story = not only
   if only then for _, k in ipairs(STORY) do if only[k] then story = true end end end
   if not story then
-    return {
+    return tidySheet({
       mood = mood, currently = Compose.Currently(mood), walkup = Compose.Walkup(mood),
       glances = Compose.Glances(mood, false),
-    }
+    })
   end
-  return {
+  return tidySheet({
     mood = mood,
     currently = Compose.Currently(mood),
     glances = Compose.Glances(mood, true),
@@ -4638,5 +4651,5 @@ function Compose.Sheet(fresh, mood, only)
     nickname = Compose.Nickname(),
     icon = Compose.Icon(),
     stats = Compose.Stats(),
-  }
+  })
 end
