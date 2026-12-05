@@ -12215,9 +12215,10 @@ do
       n = n + 1
       local ok, err = pcall(SlashCmdList.AUTOTRP, (c .. " " .. a))
       if not ok then errs[#errs + 1] = "/atrp " .. c .. " " .. a:sub(1, 20) .. ": " .. tostring(err) end
-      -- (Each command starts from the same place.)
-      put(ns.db, copy(keepDB)); put(ns.char, copy(keepChar))
+      -- (Settings are put back after every call; the record, which is large, after each command.)
+      put(ns.db, copy(keepDB))
     end
+    put(ns.char, copy(keepChar))
   end
   ns.Print, SCAN_PAUSED = keepPrint, nil
   put(ns.db, keepDB); put(ns.char, keepChar); put(profiles, keepProfiles)
