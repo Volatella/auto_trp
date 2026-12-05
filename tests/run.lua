@@ -11201,6 +11201,20 @@ do -- Every way of saying something in W.SAY, its slots filled and each pronoun 
   check(n > 10000, "every word-list line is rendered with each pronoun set (and scanned): " .. n)
 end
 
+do -- How counts are said, at their edges: once and twice, words up to ninety-nine, figures past it, and roughly.
+  local U = ns.U
+  local want = {
+    { U.Times(1), "once" }, { U.Times(2), "twice" }, { U.Times(3), "three times" }, { U.Times(21), "twenty-one times" },
+    { U.Times(100), "100 times" }, { U.Number(99), "ninety-nine" }, { U.Number(1500), "1,500" }, { U.Number(1000000), "1,000,000" },
+    { U.Roughly(100), "a hundred" }, { U.Roughly(101), "more than a hundred" }, { U.Roughly(1000), "a thousand" },
+    { U.Roughly(1500), "well over a thousand" }, { U.Join({ "a" }), "a" }, { U.Join({ "a", "b" }), "a and b" },
+    { U.Join({ "a", "b", "c" }), "a, b and c" },
+  }
+  local bad = {}
+  for _, w in ipairs(want) do if w[1] ~= w[2] then bad[#bad + 1] = tostring(w[1]) .. " (want " .. w[2] .. ")" end end
+  check(#bad == 0, "counts are said right at their edges: " .. table.concat(bad, " | "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
