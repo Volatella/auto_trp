@@ -34,7 +34,9 @@ UIParent = newFrame()
 GetServerTime = function() return NOW end
 time = function(t) if type(t) == "table" then return os.time(t) end return NOW end
 local timers = {}
-C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end, NewTicker = function() end }
+local tickers = {}
+C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end,
+  NewTicker = function(_, fn) tickers[#tickers + 1] = fn; return { Cancel = function() end } end }
 local function runTimers() local t = timers; timers = {}; for _, fn in ipairs(t) do fn() end end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) print("     chat: " .. m:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end }
 SlashCmdList = {}
@@ -11294,6 +11296,16 @@ do -- Every event, 30 times over, with odd arguments (nothing, numbers, empty an
   for k in pairs(caught) do errs[#errs + 1] = k end
   table.sort(errs)
   check(n > 1000 and #errs == 0, "every event with odd arguments (" .. n .. " calls) raises no error: " .. table.concat(errs, " | "))
+end
+
+do -- Every ticker the addon starts (the once-a-minute records, the mount check, the badge's pulse) runs a few
+  -- rounds without an error (the run fails at the end on anything the addon catches), and the profile still builds.
+  local ran = 0
+  for _ = 1, 5 do
+    for _, fn in ipairs(tickers) do local ok = pcall(fn); if ok then ran = ran + 1 end end
+  end
+  local ok = pcall(function() ns.Compose.SourcesChanged(); ns.Compose.Refresh(); ns.Compose.Sheet() end)
+  check(#tickers >= 8 and ran == #tickers * 5 and ok, "every ticker runs (" .. #tickers .. " of them, 5 rounds) and the profile builds after")
 end
 
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
