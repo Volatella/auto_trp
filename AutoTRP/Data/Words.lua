@@ -5687,6 +5687,9 @@ W.BESTIARY = {
   -- The kinds, as the statistics count them.
   PLAIN = { Beast = "beasts", Humanoid = "humanoids", Undead = "undead", Demon = "demons", Elemental = "elementals",
     Dragonkin = "dragonkin", Giant = "giants", Mechanical = "machines", Critter = "critters" },
+  -- One of a kind ("one beast", "one machine").
+  ONE = { Beast = "beast", Humanoid = "humanoid", Undead = "undead", Demon = "demon", Elemental = "elemental",
+    Dragonkin = "dragonkin", Giant = "giant", Mechanical = "machine", Critter = "critter" },
   -- Kinds whose first kill is worth a line of History.
   FIRST_TOLD = { Demon = true, Dragonkin = true, Giant = true, Undead = true, Elemental = true },
   -- How strong the game calls a creature, for prose ("a rare elite") and the statistics.

@@ -4035,7 +4035,10 @@ function Compose.Stats()
   if be then
     local kinds = {}
     for _, t in ipairs(be.types) do
-      if t.kills > 0 and #kinds < 3 then kinds[#kinds + 1] = figure(t.kills) .. " " .. (W.BESTIARY.PLAIN[t.type] or t.type:lower()) end
+      if t.kills > 0 and #kinds < 3 then
+        local word = t.kills == 1 and W.BESTIARY.ONE[t.type] or W.BESTIARY.PLAIN[t.type] or t.type:lower()
+        kinds[#kinds + 1] = figure(t.kills) .. " " .. word
+      end
     end
     if #kinds > 0 then out.kinds = table.concat(kinds, ", ") end
     out.greatest = Compose.GreatestStat(be.greatest)
