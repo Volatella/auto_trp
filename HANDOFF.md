@@ -326,6 +326,7 @@ Autonomous build loop notes. Each item: build, `tools/check.sh`, `lua5.1 tests/r
 - Test: U.Times, U.Number, U.Roughly and U.Join at their edges (once/twice, ninety-nine, 1,500, a hundred / more than a hundred, "a, b and c"). Audited the other count and span helpers (days, money, rank pace): all guarded, no change.
 - Test: in each of the 1,783 word lists (3+ lines), the lines agree on ending with a stop or not; a lone odd one fails. Clean; a stop removed from one thread_stirring line fails it.
 - ...and on opening with a capital or not (lists of 4+, lines opening on a {slot} aside). Clean; a lowercased thread_stirring line fails it.
+- Test: every registered event, 30 rounds, with odd arguments (nothing, numbers, empty and 300-letter text, colour codes, a table), and a rebuild after: no error, counting the ones the addon catches and reports through ns.Error (the test listens there). 4,470 calls, clean; a removed type guard in the skill-up handler fails it.
 - Test: every value written is scanned for a sentence opening in lowercase after . ! or ? (past a quote or colour tag); clean over the whole run, and caught when U.Cap is planted as a no-op.
 - Test: the text scan (written values and all 10,738 word-list lines) checks each a/an against U.An; clean, and catches a planted "with a easy" in both.
 - Test: every ns.Compose function is wrapped so its output (strings, and tables two deep) gets the a/an check too: 1.15M outputs, clean; planting U.Article as always "a" now fails ("a imp", "a orc"), which the written-values scan missed. Adds ~3s to the run.
