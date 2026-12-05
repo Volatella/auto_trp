@@ -1944,6 +1944,7 @@ function Compose.NoticeChanges(world)
     local r = world.money / math.max(1, world.level ^ 2)
     for i, b in ipairs(W.WEALTH) do if r < b.max then band = i; break end end
     local was = seen and seen.wealth
+    if not W.WEALTH[was or 0] then was = nil end   -- (a damaged record: no such band)
     if was and band ~= was then
       local lo = W.WEALTH[was - 1] and W.WEALTH[was - 1].max or 0
       local hi = W.WEALTH[was].max
