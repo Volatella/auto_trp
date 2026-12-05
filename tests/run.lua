@@ -6764,6 +6764,50 @@ do
   check(ns.U.Count(pack().items) <= P.CAP and #pack().events <= P.CAP_EVENTS, "what's kept stays bounded: " .. ns.U.Count(pack().items))
   for i = 1, 200 do pack().items[50000 + i] = nil end
 
+  -- Classic Era's client reads bags through C_Container, whose GetContainerItemInfo and
+  -- GetContainerItemQuestInfo return tables, not the old lists; the mock above only had the
+  -- old globals. The same bags read either way must give the same things carried.
+  do
+    local function carried()
+      local r = P.Read() or { carried = {} }
+      local out = {}
+      for _, e in ipairs(r.carried) do
+        out[#out + 1] = e.name .. "|" .. tostring(e.kind) .. "|" .. tostring(e.starts) .. "|" .. tostring(e.readable)
+      end
+      table.sort(out)
+      return table.concat(out, ";"), r
+    end
+    local keepPack = ns.char.pack
+    ns.char.pack = nil
+    fill(everything); rescan()
+    local old, oldR = carried()
+    local g = { GetContainerNumSlots, GetContainerItemInfo, GetContainerItemQuestInfo }
+    C_Container = {
+      GetContainerNumSlots = g[1],
+      GetContainerItemInfo = function(bag, slot)
+        local _, n, _, q, readable, _, link, _, noValue, id = g[2](bag, slot)
+        if not link then return nil end
+        return { stackCount = n, quality = q, isReadable = readable, hyperlink = link, hasNoValue = noValue, itemID = id, isBound = false }
+      end,
+      GetContainerItemQuestInfo = function(bag, slot)
+        local isQuest, questID, active = g[3](bag, slot)
+        return { isQuestItem = isQuest, questID = questID, isActive = active }
+      end,
+    }
+    GetContainerNumSlots, GetContainerItemInfo, GetContainerItemQuestInfo = nil, nil, nil
+    ns.char.pack = nil
+    fill(everything); rescan()
+    local new, newR = carried()
+    check(#oldR.carried >= 10 and new == old, "C_Container's tables read the same bags the same way: " .. new)
+    check(oldR.slots == newR.slots and oldR.free == newR.free and oldR.hearth == newR.hearth,
+      "C_Container: the same slots, free space and hearthstone")
+    check(new:find("An Old History Book|quest|true", 1, true), "C_Container: a thing that starts a job is known")
+    C_Container = nil
+    GetContainerNumSlots, GetContainerItemInfo, GetContainerItemQuestInfo = g[1], g[2], g[3]
+    ns.char.pack = keepPack
+    fill(withPet); C.SourcesChanged(); C.Refresh()
+  end
+
   if os.getenv("SAMPLES") then
     ns.char.pack = nil
     fill(everything); rescan()
