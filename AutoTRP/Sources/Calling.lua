@@ -421,7 +421,8 @@ local function fill(list, vars, key, which, avoid)
       if v == nil then missing = true; return "" end
       return v
     end)
-    if not missing then ok[#ok + 1] = out end
+    -- ("raised {n} of the fallen" with "hundreds of": the of once)
+    if not missing then ok[#ok + 1] = U.OfOf(out) end
    end
   end
   if #ok == 0 and avoid then return fill(list, vars, key, which) end
