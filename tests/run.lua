@@ -11508,6 +11508,53 @@ do
   C.SourcesChanged(); C.Refresh()
 end
 
+-- Newer TRP3 versions keep icons through TRP3_IconUtil.SerializeIcon; Auto TRP uses it when
+-- present and falls back to the plain name (also when it throws). The mock had no
+-- TRP3_IconUtil, so that path never ran. And Classic Era's settings window is the Settings
+-- API (RegisterCanvasLayoutCategory, OpenToCategory by id); the mock had neither it nor the
+-- old InterfaceOptions calls, so registering and opening the panel were never seen.
+do
+  local function pl() return profiles[ns.char.profileID].player end
+  local keepIU = TRP3_IconUtil
+  TRP3_IconUtil = { SerializeIcon = function(n) return "ser:" .. n end }
+  ns.UI.Update(true)
+  local ic = pl().characteristics.IC
+  check(type(ic) == "string" and ic:find("^ser:"), "with TRP3_IconUtil, the profile icon is written serialized: " .. tostring(ic))
+  TRP3_IconUtil = { SerializeIcon = function() error("no such icon") end }
+  ns.UI.Update(true)
+  ic = pl().characteristics.IC
+  check(type(ic) == "string" and not ic:find("^ser:") and ic ~= "", "TRP3_IconUtil throwing: the plain icon name is written: " .. tostring(ic))
+  TRP3_IconUtil = keepIU
+  ns.UI.Update(true)
+
+  local UI = ns.UI
+  local keep = { panel = UI.panel, category = UI.category, Settings = Settings, IOA = InterfaceOptions_AddCategory,
+    IOO = InterfaceOptionsFrame_OpenToCategory }
+  local registered, added, opened, oldOpened = nil, nil, nil, 0
+  Settings = {
+    RegisterCanvasLayoutCategory = function(frame, name) registered = { frame = frame, name = name }
+      return { GetID = function() return 42 end } end,
+    RegisterAddOnCategory = function(cat) added = cat end,
+    OpenToCategory = function(id) opened = id end,
+  }
+  UI.panel, UI.category = nil, nil
+  local panel = UI.BuildPanel()
+  check(registered and registered.frame == panel and registered.name == "Auto TRP" and added == UI.category,
+    "the Settings API: the panel is registered as Auto TRP")
+  UI.OpenSettings()
+  check(opened == 42, "the Settings API: /atrp settings opens it by its id: " .. tostring(opened))
+  Settings = nil
+  local ioPanel
+  InterfaceOptions_AddCategory = function(f) ioPanel = f end
+  InterfaceOptionsFrame_OpenToCategory = function(f) if f == ioPanel then oldOpened = oldOpened + 1 end end
+  UI.panel, UI.category = nil, nil
+  panel = UI.BuildPanel()
+  UI.OpenSettings()
+  check(ioPanel == panel and oldOpened == 2, "the old options window: added, and opened (asked twice): " .. oldOpened)
+  UI.panel, UI.category, Settings = keep.panel, keep.category, keep.Settings
+  InterfaceOptions_AddCategory, InterfaceOptionsFrame_OpenToCategory = keep.IOA, keep.IOO
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
