@@ -12065,7 +12065,7 @@ end
 
 -- A veteran: every count kept (not times, levels, ids or settings) made 7, 40 and 300 times
 -- larger, and the profile built under each, so the wording for big tallies (hundreds,
--- thousands) goes through the run-wide scan; then every count set to 1, and to 2, for the
+-- thousands) goes through the run-wide scan; then every count set to 1, 2 and 0, for the
 -- singular and small-count wording. Put back after.
 do
   local C = ns.Compose
@@ -12095,7 +12095,7 @@ do
   local keep = copy(ns.char)
   local errs = {}
   -- (Then every count set to exactly 1, and to 2: the newcomer's singular and small-count wording.)
-  for _, f in ipairs({ 7, 40, 300, "=1", "=2" }) do
+  for _, f in ipairs({ 7, 40, 300, "=1", "=2", "=0" }) do
     for k in pairs(ns.char) do ns.char[k] = nil end
     for k, v in pairs(copy(keep)) do ns.char[k] = v end
     scale(ns.char, f, {})
@@ -12105,7 +12105,7 @@ do
   for k in pairs(ns.char) do ns.char[k] = nil end
   for k, v in pairs(keep) do ns.char[k] = v end
   C.SourcesChanged(); C.Refresh()
-  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger) and a newcomer's (every count 1, then 2) build (and are scanned): " .. table.concat(errs, " | "))
+  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger) and a newcomer's (every count 1, then 2, then 0) build (and are scanned): " .. table.concat(errs, " | "))
 end
 
 -- The foes-by-kind statistic says "one beast", not "one beasts", for a kind killed once.
