@@ -201,6 +201,13 @@ for line in io.lines("AutoTRP/AutoTRP.toc") do
     chunk("AutoTRP", ns)
   end
 end
+-- A handler's error is caught by the addon and reported through ns.Error, so a test wouldn't see it fail:
+-- every report over the run is kept, and the run fails at the end if there were any.
+local caughtErrors = {}
+do
+  local orig = ns.Error
+  ns.Error = function(where, err) caughtErrors[#caughtErrors + 1] = tostring(where) .. ": " .. tostring(err); return orig(where, err) end
+end
 local function event(name, ...)
   for _, f in ipairs(frames) do
     if f.events[name] and f.scripts.OnEvent and (not rawget(f, "unit") or rawget(f, "unit") == (...)) then f.scripts.OnEvent(f, name, ...) end
@@ -11331,6 +11338,8 @@ do
   table.sort(bad)
   check(n > 20 and #bad == 0, "the " .. n .. " texts on Auto TRP's windows read cleanly: " .. table.concat(bad, " | "))
 end
+
+check(#caughtErrors == 0, "no error was caught and reported by the addon over the whole run: " .. table.concat(caughtErrors, " | "))
 
 print(fails == 0 and "\nall passed" or ("\n" .. fails .. " failed"))
 os.exit(fails == 0 and 0 or 1)
