@@ -11315,7 +11315,7 @@ end
 do -- Every event, 30 times over, with odd arguments (nothing, numbers, empty and long text, a table): no handler
   -- errors, and the profile still builds after.
   local C = ns.Compose
-  local vals = { false, 0, -1, 1.5, "", "x", "player", "Hogger", "|cffff0000junk|r", string.rep("a", 300), true, {} }
+  local vals = { false, 0, -1, 1.5, "", "x", "player", "Hogger", "|cffff0000junk|r", string.rep("a", 300), true, {}, 1e300, math.huge, -math.huge, 0 / 0 }
   local errs, n, seed = {}, 0, 7
   local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
   -- (The addon catches a handler's error and reports it through ns.Error, so that's where to look.)
@@ -11553,6 +11553,39 @@ do
   check(ioPanel == panel and oldOpened == 2, "the old options window: added, and opened (asked twice): " .. oldOpened)
   UI.panel, UI.category, Settings = keep.panel, keep.category, keep.Settings
   InterfaceOptions_AddCategory, InterfaceOptionsFrame_OpenToCategory = keep.IOA, keep.IOO
+end
+
+-- Everything kept in the saved variables must be something the game can write back: no
+-- functions or userdata, no table used as a key, no loops, and no NaN or infinity (written
+-- as nan/inf, which isn't valid Lua, so the whole file would fail to load next session).
+do
+  local bad, seen, n = {}, {}, 0
+  local function walk(v, path, onPath)
+    local t = type(v)
+    if t == "number" then
+      n = n + 1
+      if v ~= v or v == math.huge or v == -math.huge then bad[#bad + 1] = path .. " = " .. tostring(v) end
+    elseif t == "table" then
+      if onPath[v] then bad[#bad + 1] = path .. " loops back on itself"; return end
+      if seen[v] then return end
+      seen[v], onPath[v] = true, true
+      for k, x in pairs(v) do
+        local kt = type(k)
+        if kt == "number" and (k ~= k or k == math.huge or k == -math.huge) then bad[#bad + 1] = path .. " has key " .. tostring(k)
+        elseif kt ~= "string" and kt ~= "number" and kt ~= "boolean" then bad[#bad + 1] = path .. " has a " .. kt .. " key" end
+        walk(x, path .. "." .. tostring(k), onPath)
+      end
+      onPath[v] = nil
+    elseif t ~= "string" and t ~= "boolean" then
+      n = n + 1
+      bad[#bad + 1] = path .. " is a " .. t
+    else
+      n = n + 1
+    end
+  end
+  walk(AutoTRPDB, "AutoTRPDB", {})
+  walk(AutoTRPCharDB, "AutoTRPCharDB", {})
+  check(#bad == 0 and n > 1000, "the saved variables hold only what the game can save (" .. n .. " values): " .. table.concat(bad, "; ", 1, math.min(#bad, 5)))
 end
 
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
