@@ -671,6 +671,12 @@ function U.Number(n)
 end
 
 -- "more than a hundred", "well over a thousand": a count as a person would say it.
+-- "hundreds of" (U.Roughly) filled into "{n} of the Horde's fighters" says "of" twice: once.
+function U.OfOf(s)
+  if type(s) ~= "string" then return s end
+  return (s:gsub("(%f[%a][Oo]f) of%f[%A]", function(first) return first end))
+end
+
 function U.Roughly(n)
   if n >= 2000 then return "thousands of" end
   if n > 1000 then return "well over a thousand" end
@@ -683,14 +689,22 @@ end
 
 U.Unsecret = unsecret
 
+-- A game value as Auto TRP takes it: unsecreted, and a NaN or infinite number (as the event
+-- scrub does) no number at all.
+local function callValue(v)
+  v = U.Unsecret(v)
+  if odd(v) then return nil end
+  return v
+end
+
 -- Every game API read goes through here, so no secret value ever reaches add-on logic.
 function U.Call(fn, ...)
   if type(fn) ~= "function" then return nil end
   -- Up to eleven returns (the quest log and skill lines need that many).
   local ok, a, b, c, d, e, f, g, h, i, j, k = pcall(fn, ...)
   if ok then
-    local S = U.Unsecret
-    return S(a), S(b), S(c), S(d), S(e), S(f), S(g), S(h), S(i), S(j), S(k)
+    local N = callValue
+    return N(a), N(b), N(c), N(d), N(e), N(f), N(g), N(h), N(i), N(j), N(k)
   end
   return nil
 end
@@ -704,8 +718,7 @@ end
 -- U.Call for an API that returns many values (the combat log, GetItemInfo): every value, unsecreted.
 local function passAll(ok, ...)
   if not ok then return nil end
-  if type(_G.issecretvalue) ~= "function" then return ... end
-  return scrub(...)
+  return scrub(...)   -- (unsecreted, and a NaN or infinite number dropped; as it is otherwise)
 end
 function U.CallAll(fn, ...)
   if type(fn) ~= "function" then return nil end
