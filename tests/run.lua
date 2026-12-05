@@ -12167,6 +12167,19 @@ do
   check(#errs == 0 and n > 800, "every /atrp command with odd words after it (" .. n .. " tried) raises no error: " .. table.concat(errs, " | ", 1, math.min(#errs, 6)))
 end
 
+-- A rough count before a line's own "of" says it once anywhere in the sheet, however the
+-- line was filled (Calling's "raised {n} of the fallen" with "hundreds of", for one).
+do
+  local C = ns.Compose
+  local keepH, keepS = C.History, C.Stats
+  C.History = function() return "Has raised hundreds of of the fallen. Thousands of of them, even." end
+  C.Stats = function() return { calling = "Raised hundreds of of the fallen" } end
+  local sh = C.Sheet(true)
+  C.History, C.Stats = keepH, keepS
+  check(sh.history == "Has raised hundreds of the fallen. Thousands of them, even." and sh.stats.calling == "Raised hundreds of the fallen",
+    "the sheet says a rough count's \"of\" once: " .. tostring(sh.history) .. " / " .. tostring(sh.stats and sh.stats.calling))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
