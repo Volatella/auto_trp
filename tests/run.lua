@@ -11317,7 +11317,7 @@ do -- Every event, 30 times over, with odd arguments (nothing, numbers, empty an
   local C = ns.Compose
   local vals = { false, 0, -1, 1.5, "", "x", "player", "Hogger", "|cffff0000junk|r", string.rep("a", 300), true, {}, 1e300, math.huge, -math.huge, 0 / 0 }
   local errs, n, seed = {}, 0, 7
-  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return math.floor(seed / 65536) % k + 1 end -- (the high bits: an LCG's low bits repeat with a short period)
   -- (The addon catches a handler's error and reports it through ns.Error, so that's where to look.)
   local keepErr, caught = ns.Error, {}
   ns.Error = function(where, err) caught[tostring(where) .. ": " .. tostring(err)] = true end
