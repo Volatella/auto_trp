@@ -11714,6 +11714,67 @@ do
     "escort offers keep no more jobs on hand than the cap: " .. (type(open) == "table" and ns.U.Count(open) or -1))
 end
 
+-- A flood: every event fired 300 times in a row with new names, numbers and loot, then 100
+-- more; in the last round no saved record may still be growing (each event's records are
+-- capped). It found level-ups kept under any number the event gave (L.Level now takes only a
+-- whole level from 1 to 100), and Mood's recent lists (jobs done, fights, grey kills) bounded
+-- only by time (now also by count, Mood.KEEP_RECENT).
+do
+  local function count(v, seen)
+    if type(v) ~= "table" then return 1 end
+    if seen[v] then return 0 end
+    seen[v] = true
+    local n = 1
+    for _, x in pairs(v) do n = n + count(x, seen) end
+    return n
+  end
+  local function per()
+    local o = {}
+    for _, db in ipairs({ { "AutoTRPCharDB", AutoTRPCharDB }, { "AutoTRPDB", AutoTRPDB } }) do
+      for k, v in pairs(db[2]) do
+        o[db[1] .. "." .. k] = count(v, {})
+        if type(v) == "table" then for k2, v2 in pairs(v) do o[db[1] .. "." .. k .. "." .. tostring(k2)] = count(v2, {}) end end
+      end
+    end
+    return o
+  end
+  local uniq, seed, keepErr = 0, 5, ns.Error
+  ns.Error = function() end
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
+  local function fire(fr, e)
+    local a = {}
+    for i = 1, 8 do
+      uniq = uniq + 1
+      local r = rnd(5)
+      if r == 1 then a[i] = "Name" .. uniq elseif r == 2 then a[i] = uniq elseif r == 3 then a[i] = "player"
+      elseif r == 4 then a[i] = "You receive loot: |cffffffff|Hitem:" .. uniq .. "::::|h[Thing " .. uniq .. "]|h|r."
+      else a[i] = "Name" .. uniq .. "-Realm" end
+    end
+    pcall(fr.scripts.OnEvent, fr, e, a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8])
+  end
+  local rows, calls = {}, 0
+  for _, fr in ipairs(frames) do
+    if fr.scripts.OnEvent then
+      for e in pairs(fr.events) do
+        for _ = 1, 300 do NOW = NOW + 7; fire(fr, e) end
+        local mid = per()
+        for _ = 1, 100 do NOW = NOW + 7; fire(fr, e) end
+        calls = calls + 400
+        for k, v in pairs(per()) do
+          -- (The journal's day log fills up to J.MAX_EVENTS a day, tested on its own.)
+          local journal = k:find("^AutoTRPCharDB%.journal") ~= nil
+          if not journal and v - (mid[k] or 0) > 30 then rows[#rows + 1] = e .. ": " .. k .. " " .. (mid[k] or 0) .. " -> " .. v end
+        end
+      end
+    end
+  end
+  ns.Error = keepErr
+  table.sort(rows)
+  check(#rows == 0 and calls > 10000, "a flood of every event (" .. calls .. " calls): no saved record keeps growing: " .. table.concat(rows, " | "))
+  check(ns.Sources.Life.LevelNumber(60) == 60 and not ns.Sources.Life.LevelNumber(1e9) and not ns.Sources.Life.LevelNumber(2.5)
+    and not ns.Sources.Life.LevelNumber("x") and not ns.Sources.Life.LevelNumber(0), "a level is a whole number from 1 to 100")
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}

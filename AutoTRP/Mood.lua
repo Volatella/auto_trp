@@ -422,9 +422,12 @@ end
 ---------------------------------------------------------------------------
 local lowest, fightStart = 1, nil
 
+-- Drops what's older than the window, and keeps at most the newest Mood.KEEP_RECENT.
+Mood.KEEP_RECENT = 60
 local function prune(list, seconds)
   local now = U.Now()
   for i = #list, 1, -1 do if now - list[i] > seconds then table.remove(list, i) end end
+  while #list > Mood.KEEP_RECENT do table.remove(list, 1) end
 end
 
 ns.On("PLAYER_DEAD", function()
