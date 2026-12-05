@@ -11390,6 +11390,47 @@ do -- Every script on Auto TRP's windows (each button clicked, each field typed 
   check(n > 300 and #errs == 0, "every script on Auto TRP's windows (" .. n .. ") runs without an error: " .. table.concat(errs, " | "))
 end
 
+-- Classic Era reads auras through C_UnitAuras.GetAuraDataByIndex(unit, index, filter), which
+-- returns a table (name, dispelName, spellId); the mock only had UnitBuff/UnitDebuff, so the
+-- path the real client takes never ran. The same auras read either way must give the same.
+do
+  local W, C = ns.World, ns.Compose
+  local keep = { buffs = state.buffs, debuffs = state.debuffs, UnitBuff = UnitBuff, UnitDebuff = UnitDebuff }
+  state.buffs = { "Power Word: Fortitude", "Songflower Serenade", "Food", "Well Fed", "Mark of the Wild" }
+  state.debuffs = { { "Deadly Poison", "Poison" }, { "Curse of Agony", "Curse" }, { "Resurrection Sickness" }, { "Hamstring" } }
+  local function flat(t, pre, out)
+    out = out or {}
+    for k, v in pairs(t) do
+      if type(v) == "table" then flat(v, pre .. tostring(k) .. ".", out)
+      else out[#out + 1] = pre .. tostring(k) .. "=" .. tostring(v) end
+    end
+    table.sort(out)
+    return out
+  end
+  local old = table.concat(flat(W.Auras(), ""), " ")
+  local filters = {}
+  C_UnitAuras = { GetAuraDataByIndex = function(unit, i, filter)
+    filters[filter] = true
+    if unit ~= "player" then return nil end
+    if filter == "HELPFUL" then
+      local n = state.buffs[i]; return n and { name = n, spellId = 1000 + i } or nil
+    elseif filter == "HARMFUL" then
+      local d = state.debuffs[i]; return d and { name = d[1], dispelName = d[2], spellId = 2000 + i } or nil
+    end
+  end }
+  UnitBuff, UnitDebuff = nil, nil
+  local new = table.concat(flat(W.Auras(), ""), " ")
+  check(new == old and old:find("worldBuffs=1", 1, true) and old:find("kinds.Poison=true", 1, true)
+    and old:find("resSick=true", 1, true) and old:find("eating=true", 1, true),
+    "C_UnitAuras' tables read the same auras the same way: " .. new)
+  check(filters.HELPFUL and filters.HARMFUL, "C_UnitAuras is asked for help and harm by filter")
+  local ok = pcall(C.Refresh)
+  check(ok, "the profile builds with only C_UnitAuras")
+  C_UnitAuras = nil
+  state.buffs, state.debuffs, UnitBuff, UnitDebuff = keep.buffs, keep.debuffs, keep.UnitBuff, keep.UnitDebuff
+  C.Refresh()
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
