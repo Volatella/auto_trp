@@ -12132,6 +12132,14 @@ do
   local keep = copy(ns.char)
   local errs = {}
   -- (Then every count set to exactly 1, and to 2: the newcomer's singular and small-count wording.)
+  -- (Currently within its cap, each glance's text within its own, by the letters shown.)
+  local function shown(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("{col:%x+}", ""):gsub("{/col}", "")) end
+  local function tooLong(sh, label)
+    if #shown(sh.currently) > C.CURRENTLY_MAX then errs[#errs + 1] = label .. ": Currently " .. #shown(sh.currently) end
+    for _, g in pairs(sh.glances or {}) do
+      if type(g) == "table" and #shown(g.TX) > C.GLANCE_MAX then errs[#errs + 1] = label .. ": glance " .. tostring(g.TI) .. " " .. #shown(g.TX) end
+    end
+  end
   -- (Both from the record as it stands and from each part of it at its fullest in the run.)
   local rich = copy(keep)
   for k, r in pairs(RICHEST or {}) do rich[k] = copy(r.v) end
@@ -12140,7 +12148,7 @@ do
       for k in pairs(ns.char) do ns.char[k] = nil end
       for k, v in pairs(copy(base[2])) do ns.char[k] = v end
       scale(ns.char, f, {})
-      local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); C.Sheet(true); ns.UI.Update(true) end)
+      local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); tooLong(C.Sheet(true), base[1] .. " " .. f); ns.UI.Update(true) end)
       if not ok then errs[#errs + 1] = base[1] .. " " .. f .. ": " .. tostring(err) end
     end
   end
@@ -12155,7 +12163,7 @@ do
         for k in pairs(ns.char) do ns.char[k] = nil end
         for k, v in pairs(copy(rich)) do ns.char[k] = v end
         ns.char.seedName = cl .. pron
-        local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); C.Sheet(true) end)
+        local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); tooLong(C.Sheet(true), cl .. " " .. pron) end)
         if not ok then errs[#errs + 1] = cl .. " " .. pron .. ": " .. tostring(err) end
       end
     end
@@ -12164,7 +12172,7 @@ do
   for k in pairs(ns.char) do ns.char[k] = nil end
   for k, v in pairs(keep) do ns.char[k] = v end
   C.SourcesChanged(); C.Refresh()
-  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned): " .. table.concat(errs, " | "))
+  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned), Currently and the glances within their caps: " .. table.concat(errs, " | "))
 end
 
 -- The foes-by-kind statistic says "one beast", not "one beasts", for a kind killed once.
