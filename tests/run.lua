@@ -284,7 +284,8 @@ local COUNT_NOUN = { day = true, week = true, hour = true, minute = true, month 
   letter = true, fish = false, piece = true, name = true, rank = true, land = true, zone = true, place = true, people = false }
 local MANY_WORD = { two = true, three = true, four = true, five = true, six = true, seven = true, eight = true, nine = true,
   ten = true, eleven = true, twelve = true, dozen = false, several = true, many = true, few = true }
-local ONE_OK = { is = true, was = true, has = true, does = true, goes = true, keeps = true, gets = true }
+local ONE_OK = { is = true, was = true, has = true, does = true, goes = true, keeps = true, gets = true,
+  thorns = true }   -- (a druid spell, counted by name: "1 Thorns")
 do
   local scannedText = {}
   local function scanOut(name, v, depth)
@@ -12178,6 +12179,35 @@ do
   C.History, C.Stats = keepH, keepS
   check(sh.history == "Has raised hundreds of the fallen. Thousands of them, even." and sh.stats.calling == "Raised hundreds of the fallen",
     "the sheet says a rough count's \"of\" once: " .. tostring(sh.history) .. " / " .. tostring(sh.stats and sh.stats.calling))
+end
+
+-- Every class's calling with every one of its tallies at 1, 3, 250 and 5,000 (raised, tamed,
+-- portals, pockets, totems, stones, rescues...), built and scanned: each class's own lines
+-- for a count of one, a few, hundreds and thousands. Put back after.
+do
+  local C = ns.Compose
+  local KEYS = { "ancestral", "ancestralStrangers", "blessing", "blessingStrangers", "blinkSave", "charge", "conjured", "feeds",
+    "feignSave", "fort", "fortStrangers", "grip", "healthstones", "innervate", "intercept", "intervention", "laststandSave",
+    "locks", "lohOthers", "mindcontrol", "pocketCoin", "pocketItems", "pockets", "poisons", "polymorph", "portalOthers", "portals",
+    "pws", "raiseally", "raiseallyStrangers", "raisedead", "rebirth", "rebirthStrangers", "redemption", "redemptionStrangers",
+    "reincarnation", "rez", "rezStrangers", "rituals", "shieldwallSave", "soulstone", "stonesGiven", "tames", "teleports",
+    "thorns", "thornsStrangers", "totems", "tracking", "traps", "vanishSave", "demons" }
+  local keepCalling, kC = ns.char.calling, UnitClass
+  local errs, built = {}, 0
+  for _, cl in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+    UnitClass = function(u) if u == "player" then return cl:sub(1, 1) .. cl:sub(2):lower(), cl end return kC(u) end
+    for _, v in ipairs({ 1, 3, 250, 5000 }) do
+      local n = {}
+      for _, k in ipairs(KEYS) do n[k] = k:find("Strangers$") and math.floor(v / 2) or v end
+      ns.char.calling = { since = NOW - 400 * 86400, n = n }
+      ns.char.seedName = cl .. v
+      local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); C.Sheet(true) end)
+      if ok then built = built + 1 else errs[#errs + 1] = cl .. " " .. v .. ": " .. tostring(err) end
+    end
+  end
+  UnitClass, ns.char.calling, ns.char.seedName = kC, keepCalling, nil
+  C.SourcesChanged(); C.Refresh()
+  check(#errs == 0 and built == 36, "every class's calling at 1, 3, 250 and 5,000 of each tally builds (and is scanned): " .. table.concat(errs, " | "))
 end
 
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
