@@ -12063,7 +12063,8 @@ end
 
 -- A veteran: every count kept (not times, levels, ids or settings) made 7, 40 and 300 times
 -- larger, and the profile built under each, so the wording for big tallies (hundreds,
--- thousands) goes through the run-wide scan. Put back after.
+-- thousands) goes through the run-wide scan; then every count set to 1, and to 2, for the
+-- singular and small-count wording. Put back after.
 do
   local C = ns.Compose
   local function copy(v, seen)
@@ -12085,13 +12086,14 @@ do
       if type(x) == "number" then
         local name = type(k) == "string" and k:lower() or ""
         if x >= 1 and x < 1e6 and x == math.floor(x) and not SKIP[name] and not name:find("time") and not name:find("level")
-          and not name:find("^t%u") and not name:find("at$") then v[k] = x * f end
+          and not name:find("^t%u") and not name:find("at$") then v[k] = type(f) == "number" and x * f or tonumber(f:sub(2)) end
       elseif type(x) == "table" then scale(x, f, seen) end
     end
   end
   local keep = copy(ns.char)
   local errs = {}
-  for _, f in ipairs({ 7, 40, 300 }) do
+  -- (Then every count set to exactly 1, and to 2: the newcomer's singular and small-count wording.)
+  for _, f in ipairs({ 7, 40, 300, "=1", "=2" }) do
     for k in pairs(ns.char) do ns.char[k] = nil end
     for k, v in pairs(copy(keep)) do ns.char[k] = v end
     scale(ns.char, f, {})
@@ -12101,7 +12103,23 @@ do
   for k in pairs(ns.char) do ns.char[k] = nil end
   for k, v in pairs(keep) do ns.char[k] = v end
   C.SourcesChanged(); C.Refresh()
-  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger) builds (and is scanned): " .. table.concat(errs, " | "))
+  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger) and a newcomer's (every count 1, then 2) build (and are scanned): " .. table.concat(errs, " | "))
+end
+
+-- The foes-by-kind statistic says "one beast", not "one beasts", for a kind killed once.
+do
+  local C = ns.Compose
+  local be = { types = { { type = "Beast", kills = 1 }, { type = "Mechanical", kills = 1 }, { type = "Demon", kills = 3 } } }
+  local out = C.Stats and nil
+  local keepRead = ns.Sources.Bestiary.Read
+  ns.Sources.Bestiary.Read = function() return be end
+  C.SourcesChanged(); C.Refresh()
+  local k = (C.Stats() or {}).kinds or ""
+  ns.Sources.Bestiary.Read = keepRead
+  C.SourcesChanged(); C.Refresh()
+  check((k:find("%f[%w]1 beast%f[%A]") or k:find("%f[%w]one beast%f[%A]")) and (k:find("1 machine%f[%A]") or k:find("one machine%f[%A]"))
+    and (k:find("3 demons") or k:find("three demons")),
+    "a kind killed once is said in the singular: " .. k)
 end
 
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
