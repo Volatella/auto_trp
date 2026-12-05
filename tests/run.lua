@@ -11588,6 +11588,70 @@ do
   check(#bad == 0 and n > 1000, "the saved variables hold only what the game can save (" .. n .. " values): " .. table.concat(bad, "; ", 1, math.min(#bad, 5)))
 end
 
+-- A /reload: the game writes the saved variables out as Lua text and reads them back before
+-- ADDON_LOADED. Written and read back that way, the load step must keep everything as it was
+-- (a second load changes nothing), and the profile must come out the same.
+do
+  local C = ns.Compose
+  local function dump(v, ind)
+    local t = type(v)
+    if t == "string" then return string.format("%q", v)
+    elseif t == "number" then return string.format("%.17g", v)
+    elseif t == "boolean" then return tostring(v)
+    elseif t ~= "table" then return "nil" end
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b)
+      if type(a) ~= type(b) then return type(a) < type(b) end
+      if type(a) == "boolean" then return tostring(a) < tostring(b) end
+      return a < b
+    end)
+    local out = { "{\n" }
+    for _, k in ipairs(keys) do
+      local ks = type(k) == "string" and string.format("%q", k) or (type(k) == "number" and string.format("%.17g", k) or tostring(k))
+      out[#out + 1] = ind .. "\t[" .. ks .. "] = " .. dump(v[k], ind .. "\t") .. ",\n"
+    end
+    out[#out + 1] = ind .. "}"
+    return table.concat(out)
+  end
+  local function saved() return "AutoTRPDB = " .. dump(AutoTRPDB, "") .. "\nAutoTRPCharDB = " .. dump(AutoTRPCharDB, "") .. "\n" end
+  local function flat(v)
+    if type(v) ~= "table" then return tostring(v) end
+    return dump(v, "")
+  end
+  C.SourcesChanged(); C.Refresh()
+  local sheetBefore = flat(C.Sheet(true))
+  local text = saved()
+  -- (Our own text, read back in an empty environment.)
+  local chunk = assert(loadstring(text, "SavedVariables"))
+  local env = {}
+  setfenv(chunk, env)
+  chunk()
+  check(type(env.AutoTRPDB) == "table" and type(env.AutoTRPCharDB) == "table", "the saved variables read back as Lua")
+  AutoTRPDB, AutoTRPCharDB = env.AutoTRPDB, env.AutoTRPCharDB
+  event("ADDON_LOADED", "AutoTRP")
+  check(ns.db == AutoTRPDB and ns.char == AutoTRPCharDB, "after a reload the addon uses what was read back")
+  local after = saved()
+  local firstDiff
+  if after ~= text then
+    local a, b = {}, {}
+    for l in text:gmatch("[^\n]+") do a[#a + 1] = l end
+    for l in after:gmatch("[^\n]+") do b[#b + 1] = l end
+    for k = 1, math.max(#a, #b) do if a[k] ~= b[k] then firstDiff = tostring(a[k]) .. " -> " .. tostring(b[k]); break end end
+  end
+  check(after == text and #text > 10000, "loading what was saved changes nothing (" .. #text .. " bytes): " .. tostring(firstDiff))
+  C.SourcesChanged(); C.Refresh()
+  local sheetAfter = flat(C.Sheet(true))
+  firstDiff = nil
+  if sheetAfter ~= sheetBefore then
+    local a, b = {}, {}
+    for l in sheetBefore:gmatch("[^\n]+") do a[#a + 1] = l end
+    for l in sheetAfter:gmatch("[^\n]+") do b[#b + 1] = l end
+    for k = 1, math.max(#a, #b) do if a[k] ~= b[k] then firstDiff = tostring(a[k]) .. " -> " .. tostring(b[k]); break end end
+  end
+  check(sheetAfter == sheetBefore, "after a reload the profile comes out the same: " .. tostring(firstDiff))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
