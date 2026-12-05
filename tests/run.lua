@@ -11652,6 +11652,68 @@ do
   check(sheetAfter == sheetBefore, "after a reload the profile comes out the same: " .. tostring(firstDiff))
 end
 
+-- Saved records stay bounded: every event fired with ever-new names, numbers and loot every
+-- day for 160 days; between day 130 and day 160 no record of the saved variables may keep
+-- growing (each has its cap, or keeps a fixed number of days). It found the escort offers
+-- (QUEST_ACCEPT_CONFIRM) adding jobs on hand without Work's cap.
+do
+  local function count(v, seen)
+    if type(v) ~= "table" then return 1 end
+    if seen[v] then return 0 end
+    seen[v] = true
+    local n = 1
+    for _, x in pairs(v) do n = n + count(x, seen) end
+    return n
+  end
+  local function sizes()
+    local per = {}
+    for _, db in ipairs({ { "AutoTRPCharDB", AutoTRPCharDB }, { "AutoTRPDB", AutoTRPDB } }) do
+      for k, v in pairs(db[2]) do
+        per[db[1] .. "." .. k] = count(v, {})
+        if type(v) == "table" then for k2, v2 in pairs(v) do per[db[1] .. "." .. k .. "." .. tostring(k2)] = count(v2, {}) end end
+      end
+    end
+    return per
+  end
+  local seed, uniq = 11, 0
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k + 1 end
+  local keepErr, snaps = ns.Error, {}
+  ns.Error = function() end
+  for day = 1, 160 do
+    NOW = NOW + 86400
+    for _, fr in ipairs(frames) do
+      for e in pairs(fr.events) do
+        if fr.scripts.OnEvent then
+          local a = {}
+          for i = 1, 6 do
+            uniq = uniq + 1
+            local r = rnd(6)
+            if r == 1 then a[i] = "Name" .. uniq elseif r == 2 then a[i] = uniq elseif r == 3 then a[i] = "player"
+            elseif r == 4 then a[i] = "You receive loot: |cffffffff|Hitem:" .. uniq .. "::::|h[Thing " .. uniq .. "]|h|r."
+            elseif r == 5 then a[i] = "Hogger" end
+          end
+          pcall(fr.scripts.OnEvent, fr, e, a[1], a[2], a[3], a[4], a[5], a[6])
+        end
+      end
+    end
+    pcall(function() ns.Compose.SourcesChanged(); ns.Compose.Refresh() end)
+    if day == 130 or day == 160 then snaps[day] = sizes() end
+  end
+  ns.Error = keepErr
+  local rows = {}
+  for k, v in pairs(snaps[160]) do
+    local was = snaps[130][k] or 0
+    if v - was > 20 then rows[#rows + 1] = string.format("%s %d -> %d", k, was, v) end
+  end
+  table.sort(rows)
+  check(#rows == 0 and uniq > 100000, "no saved record keeps growing over 160 days of new names (" .. uniq .. " values sent): " .. table.concat(rows, " | "))
+  -- And straight: a hundred escort offers keep no more jobs on hand than the cap.
+  for k = 1, 100 do event("QUEST_ACCEPT_CONFIRM", "Someone", "Escort " .. k) end
+  local open = ns.char.work and ns.char.work.open
+  check(type(open) == "table" and ns.U.Count(open) <= ns.Sources.Work.CAP_OPEN,
+    "escort offers keep no more jobs on hand than the cap: " .. (type(open) == "table" and ns.U.Count(open) or -1))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}

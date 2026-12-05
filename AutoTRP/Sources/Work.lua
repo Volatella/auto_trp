@@ -396,6 +396,7 @@ ns.On("QUEST_ACCEPT_CONFIRM", function(_, _, title)
   local o = w.open[title] or { t = U.Now(), zone = zone() }
   o.kind = "escort"
   w.open[title] = o
+  bound(w.open, Work.CAP_OPEN, byTime)
   Work.Shared()
 end)
 
