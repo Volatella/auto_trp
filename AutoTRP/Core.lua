@@ -257,8 +257,38 @@ function ns.SanitizeChar(c)
   return fill(c, ns.CHAR_DEFAULTS)
 end
 
+-- The last thing before the game writes the saved variables: any NaN or infinite number
+-- (from a game value or a sum gone wrong) is let go, and any key the game can't write, since
+-- written as nan or inf it isn't Lua and the whole file would fail to load next session.
+-- Returns how many were let go.
+function ns.CleanSaved(t, seen)
+  if type(t) ~= "table" then return 0 end
+  seen = seen or {}
+  if seen[t] then return 0 end
+  seen[t] = true
+  local gone, drop = 0, nil
+  for k, v in pairs(t) do
+    local kt = type(k)
+    if odd(k) or (kt ~= "string" and kt ~= "number" and kt ~= "boolean") or odd(v)
+      or type(v) == "function" or type(v) == "userdata" or type(v) == "thread" then
+      drop = drop or {}
+      drop[#drop + 1] = k
+    elseif type(v) == "table" then
+      gone = gone + ns.CleanSaved(v, seen)
+    end
+  end
+  for _, k in ipairs(drop or {}) do t[k] = nil end
+  return gone + (drop and #drop or 0)
+end
+local cleanerOn = false
+
 ns.On("ADDON_LOADED", function(_, loaded)
   if loaded ~= addonName then return end
+  -- Registered now, after every file's own handlers, so it runs after they've saved theirs.
+  if not cleanerOn then
+    cleanerOn = true
+    ns.On("PLAYER_LOGOUT", function() ns.CleanSaved(AutoTRPDB); ns.CleanSaved(AutoTRPCharDB) end)
+  end
   AutoTRPDB = ns.SanitizeDB(AutoTRPDB)
   -- 0.4.0: reactive by default (was 90 seconds).
   if AutoTRPDB.currentlyEvery == 90 then AutoTRPDB.currentlyEvery = 15 end
