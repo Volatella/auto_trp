@@ -11215,6 +11215,28 @@ do -- How counts are said, at their edges: once and twice, words up to ninety-ni
   check(#bad == 0, "counts are said right at their edges: " .. table.concat(bad, " | "))
 end
 
+do -- In each list of ways to say a thing, the lines agree on ending with a stop or not: a lone odd one is a slip.
+  local seen, odd, lists = {}, {}, 0
+  local function ends(v) return v:gsub('"$', ""):find("[%.!%?]$") ~= nil end
+  local function walk(t, path, d)
+    if seen[t] or d > 6 then return end
+    seen[t] = true
+    local strs, stop = {}, 0
+    for _, v in ipairs(t) do
+      if type(v) == "string" and v:find("%a %a") then strs[#strs + 1] = v; if ends(v) then stop = stop + 1 end end
+    end
+    if #strs >= 3 then
+      lists = lists + 1
+      if stop == 1 or stop == #strs - 1 then
+        for _, v in ipairs(strs) do if ends(v) == (stop == 1) then odd[#odd + 1] = path .. ": " .. v:sub(1, 60) end end
+      end
+    end
+    for k, v in pairs(t) do if type(v) == "table" then walk(v, path .. "." .. tostring(k), d + 1) end end
+  end
+  walk(ns.Words, "Words", 0)
+  check(lists > 1000 and #odd == 0, "each of the " .. lists .. " word lists agrees on its full stops: " .. table.concat(odd, " | "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
