@@ -24,14 +24,27 @@ local function unsecret(v)
 end
 ns.Unsecret = unsecret
 
+-- A number that isn't one (NaN) or has no end (infinity) is never kept: saved, it's written
+-- as nan or inf, which isn't Lua, and the whole saved file would fail to load next session.
+local HUGE = math.huge
+local function odd(v) return type(v) == "number" and (v ~= v or v == HUGE or v == -HUGE) end
+
 local function scrub(...)
   local n = select("#", ...)
   if n == 0 then return end
-  -- Clients without secret values (the classic era) pass the payload on as it is: no table
-  -- per event and handler.
-  if type(_G.issecretvalue) ~= "function" then return ... end
+  -- Clients without secret values (the classic era) pass the payload on as it is (no table
+  -- per event and handler), unless a number in it is NaN or infinite.
+  if type(_G.issecretvalue) ~= "function" then
+    local bad = false
+    for i = 1, n do if odd((select(i, ...))) then bad = true; break end end
+    if not bad then return ... end
+  end
   local t = { ... }
-  for i = 1, n do t[i] = unsecret(t[i]) end
+  for i = 1, n do
+    local v = unsecret(t[i])
+    if odd(v) then v = nil end
+    t[i] = v
+  end
   return unpack(t, 1, n)
 end
 
@@ -295,6 +308,7 @@ ns.On("ADDON_ACTION_BLOCKED", onRefused)
 -- Helpers
 ---------------------------------------------------------------------------
 local U = {}
+U.OddNumber = odd   -- NaN or infinite (see scrub, above)
 ns.U = U
 
 function U.Now()
