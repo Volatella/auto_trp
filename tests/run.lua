@@ -11454,6 +11454,60 @@ do
   IsInGuild, GuildRoster, C_GuildInfo, NOW = keep.IsInGuild, keep.GuildRoster, keep.C_GuildInfo, keep.NOW
 end
 
+-- Classic Era has C_Item.GetItemInfo, GetItemCount and GetItemSetInfo; seven modules prefer
+-- them, but the mock had only the old globals (and no GetItemCount at all), so the path the
+-- real client takes never ran. The same items read either way must write the same profile.
+do
+  local C, Wd = ns.Compose, ns.World
+  local keep = { GetItemInfo = GetItemInfo, GetItemCount = GetItemCount, GetItemSetInfo = GetItemSetInfo, C_Item = C_Item }
+  local _, class = UnitClass("player")
+  local counts = {}
+  for _, r in ipairs(ns.Words.CLASS_REAGENTS[class or ""] or {}) do counts[r[1]] = 5 end
+  for _, t in ipairs(ns.Words.TRADE.TOOLS) do counts[t.id] = 1 end
+  local function flat(t, pre, out, depth)
+    out = out or {}
+    if depth > 4 then return out end
+    local keys = {}
+    for k in pairs(t) do keys[#keys + 1] = tostring(k) end
+    table.sort(keys)
+    for _, ks in ipairs(keys) do
+      local v = t[ks] ~= nil and t[ks] or t[tonumber(ks)]
+      if type(v) == "table" then flat(v, pre .. ks .. ".", out, depth + 1)
+      elseif type(v) ~= "function" then out[#out + 1] = pre .. ks .. "=" .. tostring(v) end
+    end
+    return out
+  end
+  local function read()
+    C.SourcesChanged(); C.Refresh()
+    local r = {
+      sheet = C.Sheet(true), stats = C.Stats(),
+      gear = Wd.Gear(), reagents = Wd.Reagents(class), tools = ns.Sources.Trade.Tools(),
+    }
+    return table.concat(flat(r, "", nil, 0), "\n")
+  end
+  GetItemCount = function(id) return counts[tonumber(id) or id] or 0 end
+  ns.Sources.Trade.Tools() -- (first read after a bag change)
+  local old, again = read(), read()
+  check(old == again, "the item-reading build is steady from one read to the next")
+  C_Item = {
+    GetItemInfo = keep.GetItemInfo,
+    GetItemCount = GetItemCount,
+    GetItemSetInfo = function(id) local n = keep.GetItemSetInfo(id); return n end,
+  }
+  GetItemInfo, GetItemCount, GetItemSetInfo = nil, nil, nil
+  local new = read()
+  local diff
+  if new ~= old then
+    local o = {}
+    for l in old:gmatch("[^\n]+") do o[l] = true end
+    for l in new:gmatch("[^\n]+") do if not o[l] then diff = l; break end end
+    diff = diff or "(lines missing)"
+  end
+  check(new == old and old:find("reagents.1.count=5", 1, true), "only C_Item: the same profile, gear, reagents and tools: " .. tostring(diff))
+  GetItemInfo, GetItemCount, GetItemSetInfo, C_Item = keep.GetItemInfo, keep.GetItemCount, keep.GetItemSetInfo, keep.C_Item
+  C.SourcesChanged(); C.Refresh()
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
