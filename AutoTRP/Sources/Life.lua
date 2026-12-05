@@ -224,11 +224,19 @@ function L.Mount(name)
   return true
 end
 
+-- A level as the game gives it: a whole number from 1 to 100, else nil (so an odd value
+-- can't add a record of its own).
+function L.LevelNumber(v)
+  v = tonumber(v)
+  if not v or v ~= v or v < 1 or v > 100 or v ~= math.floor(v) then return nil end
+  return v
+end
+
 -- A level reached: when, where, and how long the level before it took in play time (when
 -- the game has said, through /played or another add-on asking).
 function L.Level(level)
   local d = store()
-  level = tonumber(level)
+  level = L.LevelNumber(level)
   if not d or not level then return end
   local e = { t = U.Now(), zone = zone() }
   local pl = d.played
@@ -761,7 +769,7 @@ ns.Listen("LOGIN", function()
   L.Held(U.Call(GetMoney))
   lastMoney = U.Call(GetMoney)
   local d = store()
-  local lvl = tonumber((U.Call(UnitLevel, "player")))
+  local lvl = L.LevelNumber((U.Call(UnitLevel, "player")))
   if lvl and not d.levels[lvl] then d.levels[lvl] = { t = U.Now(), zone = zone(), start = true } end
   -- Fine gear already worn when the record began isn't news.
   for _, slot in ipairs(GEAR_SLOTS) do
