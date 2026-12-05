@@ -11160,6 +11160,34 @@ do -- Marks a run rarely reaches (soaked, rock dust, hides, haunted eyes, a tain
   check(#got >= 10 and #missing == 0, "the rarer marks are written (and scanned): missing " .. table.concat(missing, ", ") .. " in " .. all:sub(1, 400))
 end
 
+do -- Every way of saying something in W.SAY, its slots filled and each pronoun set applied, through the output scan
+  -- (many are reached in game by events a run never has).
+  local C, U = ns.Compose, ns.U
+  local keepP = ns.TRP.CustomPronouns
+  local n = 0
+  for _, pron in ipairs({ "she/her", "he/him", "they/them" }) do
+    ns.TRP.CustomPronouns = function() return pron end
+    for key, list in pairs(ns.Words.SAY) do
+      if type(list) == "table" then
+        for _, line in ipairs(list) do
+          if type(line) == "string" then
+            local FILL, f = { "Westfall", "Duskwood", "Ashenvale", "Tanaris", "Feralas", "Badlands" }, 0
+            local filled = line:gsub("{([%a']+)}", function(tag)
+              if not U.Pron("{" .. tag .. "}"):find("{", 1, true) then return nil end
+              f = f % #FILL + 1
+              return FILL[f]
+            end)
+            C.Stance(U.Pron(filled), "Westfall")
+            n = n + 1
+          end
+        end
+      end
+    end
+  end
+  ns.TRP.CustomPronouns = keepP
+  check(n > 1000, "every W.SAY line is rendered with each pronoun set (and scanned): " .. n)
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
