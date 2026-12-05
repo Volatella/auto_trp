@@ -11300,12 +11300,15 @@ end
 
 do -- Every ticker the addon starts (the once-a-minute records, the mount check, the badge's pulse) runs a few
   -- rounds without an error (the run fails at the end on anything the addon catches), and the profile still builds.
-  local ran = 0
+  local ran, drained = 0, 0
   for _ = 1, 5 do
     for _, fn in ipairs(tickers) do local ok = pcall(fn); if ok then ran = ran + 1 end end
+    -- (and whatever one-off timers are waiting, ns.After's, run too)
+    drained = drained + #timers
+    pcall(runTimers)
   end
   local ok = pcall(function() ns.Compose.SourcesChanged(); ns.Compose.Refresh(); ns.Compose.Sheet() end)
-  check(#tickers >= 8 and ran == #tickers * 5 and ok, "every ticker runs (" .. #tickers .. " of them, 5 rounds) and the profile builds after")
+  check(#tickers >= 8 and ran == #tickers * 5 and ok, "every ticker runs (" .. #tickers .. " of them, 5 rounds; " .. drained .. " waiting timers too) and the profile builds after")
 end
 
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
