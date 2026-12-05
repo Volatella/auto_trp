@@ -12144,10 +12144,27 @@ do
       if not ok then errs[#errs + 1] = base[1] .. " " .. f .. ": " .. tostring(err) end
     end
   end
+  -- And the fullest record, as it is, under every class and each pronoun set (each class's own
+  -- lines and each set's verb agreement, read against records that have something in them).
+  do
+    local kC, oldPron = UnitClass, ns.TRP.CustomPronouns
+    for _, cl in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+      for _, pron in ipairs({ "she/her", "he/him", "they/them" }) do
+        UnitClass = function(u) if u == "player" then return cl:sub(1, 1) .. cl:sub(2):lower(), cl end return kC(u) end
+        ns.TRP.CustomPronouns = function() return pron end
+        for k in pairs(ns.char) do ns.char[k] = nil end
+        for k, v in pairs(copy(rich)) do ns.char[k] = v end
+        ns.char.seedName = cl .. pron
+        local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); C.Sheet(true) end)
+        if not ok then errs[#errs + 1] = cl .. " " .. pron .. ": " .. tostring(err) end
+      end
+    end
+    UnitClass, ns.TRP.CustomPronouns = kC, oldPron
+  end
   for k in pairs(ns.char) do ns.char[k] = nil end
   for k, v in pairs(keep) do ns.char[k] = v end
   C.SourcesChanged(); C.Refresh()
-  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger) and a newcomer's (every count 1, then 2, then 0) build (and are scanned): " .. table.concat(errs, " | "))
+  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned): " .. table.concat(errs, " | "))
 end
 
 -- The foes-by-kind statistic says "one beast", not "one beasts", for a kind killed once.
