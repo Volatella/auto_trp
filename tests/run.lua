@@ -405,6 +405,42 @@ do
 end
 event("ADDON_LOADED", "AutoTRP")
 event("PLAYER_LOGIN")
+-- Each part of the character's record at its fullest anywhere in the run (sampled at every
+-- fifth refresh), for the veteran pass near the end: the module tests build rich records and
+-- then set them aside, so the record at the end is thin.
+RICHEST = {}
+do
+  local function size(v, seen)
+    if type(v) ~= "table" then return 1 end
+    if seen[v] then return 0 end
+    seen[v] = true
+    local n = 0
+    for _, x in pairs(v) do n = n + size(x, seen) end
+    return n
+  end
+  local function copy(v, seen)
+    if type(v) ~= "table" then return v end
+    seen = seen or {}
+    if seen[v] then return seen[v] end
+    local o = {}
+    seen[v] = o
+    for k, x in pairs(v) do o[k] = copy(x, seen) end
+    return o
+  end
+  local origRefresh, calls = ns.Compose.Refresh, 0
+  ns.Compose.Refresh = function(...)
+    calls = calls + 1
+    if calls % 5 == 0 and type(ns.char) == "table" then
+      for k, v in pairs(ns.char) do
+        if type(v) == "table" then
+          local n = size(v, {})
+          if n > ((RICHEST[k] and RICHEST[k].n) or 0) then RICHEST[k] = { n = n, v = copy(v) } end
+        end
+      end
+    end
+    return origRefresh(...)
+  end
+end
 
 ---------------------------------------------------------------------------
 -- Tests
@@ -12096,12 +12132,17 @@ do
   local keep = copy(ns.char)
   local errs = {}
   -- (Then every count set to exactly 1, and to 2: the newcomer's singular and small-count wording.)
-  for _, f in ipairs({ 7, 40, 300, "=1", "=2", "=0" }) do
-    for k in pairs(ns.char) do ns.char[k] = nil end
-    for k, v in pairs(copy(keep)) do ns.char[k] = v end
-    scale(ns.char, f, {})
-    local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); C.Sheet(true); ns.UI.Update(true) end)
-    if not ok then errs[#errs + 1] = f .. ": " .. tostring(err) end
+  -- (Both from the record as it stands and from each part of it at its fullest in the run.)
+  local rich = copy(keep)
+  for k, r in pairs(RICHEST or {}) do rich[k] = copy(r.v) end
+  for _, base in ipairs({ { "now", keep }, { "fullest", rich } }) do
+    for _, f in ipairs({ 7, 40, 300, "=1", "=2", "=0" }) do
+      for k in pairs(ns.char) do ns.char[k] = nil end
+      for k, v in pairs(copy(base[2])) do ns.char[k] = v end
+      scale(ns.char, f, {})
+      local ok, err = pcall(function() C.SourcesChanged(); C.Refresh(); C.Sheet(true); ns.UI.Update(true) end)
+      if not ok then errs[#errs + 1] = base[1] .. " " .. f .. ": " .. tostring(err) end
+    end
   end
   for k in pairs(ns.char) do ns.char[k] = nil end
   for k, v in pairs(keep) do ns.char[k] = v end
