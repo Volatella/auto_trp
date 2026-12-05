@@ -301,8 +301,10 @@ do
         if a then composeArticles[name .. " (" .. pat .. "): " .. t:sub(math.max(1, a - 30), a + 30)] = true end
       end
       -- "1 days", "one weeks": a count of one with a plural noun.
-      for one, w in (" " .. t):gmatch("[%s%(]([1Oo]n?e?) (%a+)") do
-        if (one == "1" or one:lower() == "one") and w:find("[^su]s$") and not ONE_OK[w:lower()] then
+      for before, one, w in (" " .. t):gmatch("(%a*)[%s%(]([1Oo]n?e?) (%a+)") do
+        -- ("no one admits", "the one his companions count on": "one" there is a person, not a count.)
+        local PRON = { the = true, no = true, every = true, any = true, some = true, someone = true, this = true, that = true }
+        if (one == "1" or one:lower() == "one") and not PRON[before:lower()] and w:find("[^su]s$") and not ONE_OK[w:lower()] then
           composeArticles[name .. " (one " .. w .. "): " .. t:sub(1, 80)] = true
         end
       end
@@ -11167,7 +11169,18 @@ do -- Every way of saying something in W.SAY, its slots filled and each pronoun 
   local n = 0
   for _, pron in ipairs({ "she/her", "he/him", "they/them" }) do
     ns.TRP.CustomPronouns = function() return pron end
-    for key, list in pairs(ns.Words.SAY) do
+    -- (All of ns.Words, not only W.SAY: each string in it, at any depth.)
+    local lines, seenT = {}, {}
+    local function gather(t, d)
+      if seenT[t] or d > 6 then return end
+      seenT[t] = true
+      for _, v in pairs(t) do
+        if type(v) == "string" and v:find("%a %a") then lines[#lines + 1] = v
+        elseif type(v) == "table" then gather(v, d + 1) end
+      end
+    end
+    gather(ns.Words, 0)
+    for _, list in ipairs({ lines }) do
       if type(list) == "table" then
         for _, line in ipairs(list) do
           if type(line) == "string" then
@@ -11185,7 +11198,7 @@ do -- Every way of saying something in W.SAY, its slots filled and each pronoun 
     end
   end
   ns.TRP.CustomPronouns = keepP
-  check(n > 1000, "every W.SAY line is rendered with each pronoun set (and scanned): " .. n)
+  check(n > 10000, "every word-list line is rendered with each pronoun set (and scanned): " .. n)
 end
 
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
