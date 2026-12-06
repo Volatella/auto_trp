@@ -12481,6 +12481,51 @@ do
     .. #bad .. " changed): " .. table.concat(bad, " | "):sub(1, 400))
 end
 
+-- The editor promise as a property: while Total RP 3's Characteristics or About editor is
+-- open, nothing in those sections is written (TRP3 works on a copy and puts it back on Save).
+-- 300 random steps of opening and closing the editor, zone changes and forced or asked-for
+-- updates; while open, both sections must stay exactly as they were.
+do
+  local T = ns.TRP
+  local function ser(v, d)
+    d = d or 0
+    if type(v) ~= "table" then return tostring(v) end
+    if d > 8 then return "{...}" end
+    local ks = {}
+    for k in pairs(v) do ks[#ks + 1] = tostring(k) end
+    table.sort(ks)
+    local o = {}
+    for _, k in ipairs(ks) do o[#o + 1] = k .. "=" .. ser(v[k] ~= nil and v[k] or v[tonumber(k)], d + 1) end
+    return "{" .. table.concat(o, ",") .. "}"
+  end
+  local id = ns.char.profileID
+  local function snap() local pl = profiles[id].player; return ser(pl.characteristics) .. "|" .. ser(pl.about) end
+  local keepNav = TRP3_API.navigation
+  local open, held, bad, seed, wroteClosed = false, nil, 0, 29, 0
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return math.floor(seed / 65536) % k + 1 end
+  local zones = { "Elwynn Forest", "Westfall", "Duskwood", "Redridge Mountains", "Loch Modan" }
+  local keepZone = state.zone
+  for step = 1, 300 do
+    local a = rnd(5)
+    if a == 1 then
+      open = not open
+      TRP3_API.navigation = open and { page = { getCurrentContext = function() return { isEditMode = true } end } } or keepNav
+      held = open and snap() or nil
+    elseif a == 2 or a == 3 then
+      NOW = NOW + 3600 * a; state.zone = zones[rnd(#zones)]; ns.char.seedName = "edit" .. step
+      ns.Compose.SourcesChanged(); ns.UI.Update(true)
+    else
+      NOW = NOW + 40; ns.UI.Update(false, true)
+    end
+    if open and snap() ~= held then bad = bad + 1; held = snap() end
+    if not open and a ~= 1 then wroteClosed = wroteClosed + 1 end
+  end
+  TRP3_API.navigation, state.zone, ns.char.seedName = keepNav, keepZone, nil
+  ns.Compose.SourcesChanged(); ns.UI.Update(true)
+  check(bad == 0 and wroteClosed > 20, "300 random steps with the TRP3 editor opening and closing: Characteristics and About are never written while it's open ("
+    .. bad .. " changes)")
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
