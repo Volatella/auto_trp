@@ -12404,6 +12404,7 @@ do
     { "30 quest-givers, 30 lands, 40 jobs on hand", S.Work.CAP_GIVERS == 30 and S.Work.CAP_ZONES == 30 and S.Work.CAP_OPEN == 40 },
     { "The last 40 runs are kept", S.Delves.KEEP == 40 },
     { "written entries for 30 days", ns.Journal.KEEP_DAYS == 30 },
+    { "over forty across both factions", (function() local n = 0; for _ in pairs(ns.Words.EARNED_QUEST) do n = n + 1 end; return n > 40 end)() },
   }
   local wrong = {}
   for _, pc in ipairs(pairsToCheck) do
