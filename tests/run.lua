@@ -12184,6 +12184,21 @@ do
         if not ok then errs[#errs + 1] = cl .. " " .. pron .. ": " .. tostring(err) end
       end
     end
+    -- (And every journal day of the fullest record, and the week, under each pronoun set.)
+    local pages = 0
+    for _, pron in ipairs({ "she/her", "he/him", "they/them" }) do
+      ns.TRP.CustomPronouns = function() return pron end
+      for k in pairs(ns.char) do ns.char[k] = nil end
+      for k, v in pairs(copy(rich)) do ns.char[k] = v end
+      local days = ns.char.journal and ns.char.journal.days or {}
+      for day in pairs(days) do
+        local ok, err = pcall(ns.Journal.Compose, day)
+        if ok then pages = pages + 1 else errs[#errs + 1] = "journal " .. tostring(day) .. " " .. pron .. ": " .. tostring(err) end
+      end
+      local ok, err = pcall(ns.Journal.ComposeWeek)
+      if not ok then errs[#errs + 1] = "journal week " .. pron .. ": " .. tostring(err) end
+    end
+    if pages == 0 then errs[#errs + 1] = "no journal day in the fullest record" end
     UnitClass, ns.TRP.CustomPronouns = kC, oldPron
   end
   for k in pairs(ns.char) do ns.char[k] = nil end
