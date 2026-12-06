@@ -12569,6 +12569,12 @@ do
     if rnd(2) == 1 then ns.UI.Update(true) else ns.UI.Update(false, true) end
   end
   for k, def in pairs(T.FIELDS) do if ser(def.raw(fresh)) ~= before[k] then wrote = wrote + 1 end end
+  -- (Taken on with /atrp use, the player's own text there stays as it is: "Your own text there
+  -- stays as it is.")
+  local fp = fresh.player
+  check(fp.character.CU == "Minding the stall." and fp.characteristics.RE == "A loft above the forge"
+    and fp.about.T1 and fp.about.T1.TX == "My own words, written by hand." and fp.about.TE == 1,
+    "a profile taken on with /atrp use keeps the player's own text through 40 updates: " .. tostring(fp.character.CU) .. " / " .. tostring(fp.characteristics.RE))
   local ok = T.Restore()
   local differ, notYours = {}, {}
   for k, def in pairs(T.FIELDS) do
