@@ -433,6 +433,7 @@ Autonomous build loop notes. Each item: build, `tools/check.sh`, `lua5.1 tests/r
 - Open PRs Kaiybo/auto_trp#25 and #26 belong to other sessions; left alone.
 
 ## Audits (no change needed)
+- Combat-log cost, in the test harness: the combat-log flood's 20,600 mixed lines (24 kinds, through every handler that reads the log) take ~35 microseconds a line, the flood's own bookkeeping and the scan's wrappers included. A busy raid at 500 lines a second would spend about 17 ms a second on them (under 2%); nothing to tune.
 - Timing, in the test harness (Lua 5.1, every Compose function wrapped by the scan, so slower than in game): a refresh and a whole sheet take ~3.3 ms, a full update with the write ~5.9 ms, the refresh alone ~0.15 ms. Nothing to tune.
 - History's sentence openings on the veteran and fullest builds: three sentences in a row opened with the same word only once ("The Horde who pass... The people of Darkshire... The people of Stormwind...", in the scaled builds), which reads fine. No check added.
 - U.Pick's spread (djb2 hash of the seed, modulo the list's length): over 2,000 seeds made as the addon makes them (character, key, event time), each line of a 2-6 line list gets 0.96-1.06 of its fair share, an 8-line list 0.80-1.12; 200 characters over a 4-line list split 51/52/49/48. Every way of saying a thing comes up about as often; no change.
