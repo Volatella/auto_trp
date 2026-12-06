@@ -12401,6 +12401,9 @@ do
     { "stacks kept well stocked, 20", S.Pack.CAP_HOARD == 20 },
     { "12 beasts", S.Calling.CAP_BEASTS == 12 },
     { "the 40 latest", S.Calling.CAP_LOG == 40 },
+    { "30 quest-givers, 30 lands, 40 jobs on hand", S.Work.CAP_GIVERS == 30 and S.Work.CAP_ZONES == 30 and S.Work.CAP_OPEN == 40 },
+    { "The last 40 runs are kept", S.Delves.KEEP == 40 },
+    { "written entries for 30 days", ns.Journal.KEEP_DAYS == 30 },
   }
   local wrong = {}
   for _, pc in ipairs(pairsToCheck) do
