@@ -12431,6 +12431,56 @@ do
   check(#wrong == 0, "the README's numbers for what is kept are the code's (" .. #pairsToCheck .. "): " .. table.concat(wrong, "; "))
 end
 
+-- The promise that matters most: a field the player takes back (/atrp release) is never
+-- written again until claimed. 300 random steps of releasing, claiming, changing zone and
+-- forcing or asking for updates; each released field must stay exactly as it was.
+do
+  local T = ns.TRP
+  local function ser(v, d)
+    d = d or 0
+    if type(v) ~= "table" then return tostring(v) end
+    if d > 6 then return "{...}" end
+    local ks = {}
+    for k in pairs(v) do ks[#ks + 1] = tostring(k) end
+    table.sort(ks)
+    local o = {}
+    for _, k in ipairs(ks) do o[#o + 1] = k .. "=" .. ser(v[k] ~= nil and v[k] or v[tonumber(k)], d + 1) end
+    return "{" .. table.concat(o, ",") .. "}"
+  end
+  local id = ns.char.profileID
+  local function pl() return profiles[id] end
+  local keys = {}
+  for k in pairs(T.FIELDS) do keys[#keys + 1] = k end
+  table.sort(keys)
+  local held, bad, seed, steps = {}, {}, 17, 0
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return math.floor(seed / 65536) % k + 1 end
+  local zones = { "Elwynn Forest", "Westfall", "Duskwood", "Redridge Mountains" }
+  local keepZone = state.zone
+  for step = 1, 300 do
+    steps = step
+    local a = rnd(4)
+    local k = keys[rnd(#keys)]
+    if a == 1 then
+      T.Release(k)
+      if not held[k] then held[k] = ser(T.FIELDS[k].raw(pl())) end
+    elseif a == 2 then
+      T.Claim(k); held[k] = nil
+    elseif a == 3 then
+      NOW = NOW + 3600; state.zone = zones[rnd(#zones)]; ns.Compose.SourcesChanged(); ns.UI.Update(true)
+    else
+      NOW = NOW + 20; ns.UI.Update(false, true)
+    end
+    for hk, snap in pairs(held) do
+      if ser(T.FIELDS[hk].raw(pl())) ~= snap then bad[#bad + 1] = "step " .. step .. ": " .. hk; held[hk] = ser(T.FIELDS[hk].raw(pl())) end
+    end
+  end
+  for _, k in ipairs(keys) do T.Claim(k) end
+  state.zone = keepZone
+  ns.Compose.SourcesChanged(); ns.UI.Update(true)
+  check(steps == 300 and #bad == 0, "300 random steps of release, claim and updates: a released field is never written ("
+    .. #bad .. " changed): " .. table.concat(bad, " | "):sub(1, 400))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
