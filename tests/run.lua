@@ -12388,6 +12388,28 @@ do
   UI.Update(true)
 end
 
+-- The README's numbers for what is kept are the code's: each phrase is found in the README and
+-- its constant has that value, so a change to one without the other fails here.
+do
+  local fh = io.open("README.md"); local readme = fh and fh:read("*a") or ""; if fh then fh:close() end
+  local S = ns.Sources
+  local pairsToCheck = {
+    { "at most sixty lands are kept", S.Road.CAP_ZONES == 60 },
+    { "the last 30 days are kept", ns.Journal.KEEP_DAYS == 30 },
+    { "notable things by first sight, capped at 120", S.Pack.CAP == 120 },
+    { "things gained and lost, the last 12", S.Pack.CAP_EVENTS == 12 },
+    { "stacks kept well stocked, 20", S.Pack.CAP_HOARD == 20 },
+    { "12 beasts", S.Calling.CAP_BEASTS == 12 },
+    { "the 40 latest", S.Calling.CAP_LOG == 40 },
+  }
+  local wrong = {}
+  for _, pc in ipairs(pairsToCheck) do
+    if not readme:find(pc[1], 1, true) then wrong[#wrong + 1] = 'README lacks "' .. pc[1] .. '"'
+    elseif not pc[2] then wrong[#wrong + 1] = 'the code differs from "' .. pc[1] .. '"' end
+  end
+  check(#wrong == 0, "the README's numbers for what is kept are the code's (" .. #pairsToCheck .. "): " .. table.concat(wrong, "; "))
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
