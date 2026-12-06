@@ -12148,6 +12148,8 @@ do
     -- and drives are never shed. Headings and tags aren't counted.)
     local h = shown(sh.history):gsub("{h%d[^}]*}.-{/h%d}", ""):gsub("{[^}]*}", "")
     longestHistory = math.max(longestHistory, #h)
+    -- (No sentence said twice across History and Physical.)
+    do local seenS = {}; for sent in (shown(sh.history) .. " " .. shown(sh.physical)):gsub("{[^}]*}", " "):gmatch("[^%.!?]+[%.!?]") do local k = sent:gsub("^%s+", ""):lower(); if #k > 25 then if seenS[k] then errs[#errs + 1] = label .. ": a sentence said twice: " .. k:sub(1, 80) end; seenS[k] = true end end end
     if #h > C.HISTORY_BUDGET + 400 then errs[#errs + 1] = label .. ": History " .. #h .. " letters" end
     if #shown(sh.currently) > C.CURRENTLY_MAX then errs[#errs + 1] = label .. ": Currently " .. #shown(sh.currently) end
     for _, g in pairs(sh.glances or {}) do
@@ -12204,7 +12206,7 @@ do
   for k in pairs(ns.char) do ns.char[k] = nil end
   for k, v in pairs(keep) do ns.char[k] = v end
   C.SourcesChanged(); C.Refresh()
-  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned), Currently and the glances within their caps, the profile under 12 KB (at most " .. biggest .. " bytes), History near its budget (at most " .. longestHistory .. " letters): " .. table.concat(errs, " | "))
+  check(#errs == 0, "a veteran's profile (every count 7, 40 and 300 times larger), a newcomer's (every count 1, then 2, then 0) and the fullest record under every class and pronoun set build (and are scanned), Currently and the glances within their caps, the profile under 12 KB (at most " .. biggest .. " bytes), History near its budget (at most " .. longestHistory .. " letters), no sentence said twice: " .. table.concat(errs, " | "))
 end
 
 -- The foes-by-kind statistic says "one beast", not "one beasts", for a kind killed once.
