@@ -12338,6 +12338,56 @@ do
   ns.Compose.SourcesChanged(); ns.UI.Update(true)
 end
 
+-- The README's "the story within half a minute of something that matters", "the rest every
+-- five minutes" and "anything held back during combat is written the moment it ends", as
+-- behaviour: when the story (History) is asked for, by the fields each update goes for.
+do
+  local UI = ns.UI
+  local origApply, tries = ns.TRP.Apply, {}
+  ns.TRP.Apply = function(values, only)
+    if type(only) == "table" and only.history then tries[#tries + 1] = NOW end
+    return origApply(values, only)
+  end
+  local keepCombat = UnitAffectingCombat
+  -- Quiet: ten minutes of updates every ten seconds, nothing worth telling. The story comes
+  -- round about every five minutes.
+  NOW = NOW + 3600
+  UI.Update(true)
+  tries = {}
+  local from = NOW
+  for _ = 1, 60 do NOW = NOW + 10; UI.Update(false) end
+  local gapsOk = true
+  for k = 2, #tries do if tries[k] - tries[k - 1] < UI.STORY_EVERY then gapsOk = false end end
+  check(#tries == 2 and gapsOk, "quiet for ten minutes, the story is asked for every five minutes: " .. #tries .. " times")
+  -- Something that matters: within half a minute, and not again sooner than that.
+  NOW = NOW + 100
+  tries = {}
+  local at = NOW
+  UI.Poke(true)
+  for _ = 1, 8 do NOW = NOW + 5; UI.Update(false) end
+  check(#tries == 1 and tries[1] - at <= UI.STORY_GAP + 5, "something that matters: the story within half a minute (" .. tostring(tries[1] and tries[1] - at) .. "s)")
+  tries = {}
+  UI.Poke(true)
+  for _ = 1, 8 do NOW = NOW + 2; UI.Update(false) end
+  local soon = #tries > 0 and tries[1] - at or nil
+  check(soon == nil or soon >= UI.STORY_GAP, "the story isn't rewritten sooner than half a minute after the last: " .. tostring(soon))
+  -- In a fight: held back; the moment it ends, written.
+  NOW = NOW + 60
+  runTimers()   -- (what was already waiting, out of the way first)
+  tries = {}
+  UnitAffectingCombat = function(u) return u == "player" end
+  UI.Poke(true)
+  -- (a fight long enough that half a minute has passed since the last story)
+  for _ = 1, 5 do NOW = NOW + 10; UI.Update(false) end
+  local inFight = #tries
+  UnitAffectingCombat = keepCombat
+  event("PLAYER_REGEN_ENABLED")
+  runTimers()
+  check(inFight == 0 and #tries >= 1, "held back in a fight, the story is written when it ends (" .. inFight .. " in the fight, " .. #tries .. " after)")
+  ns.TRP.Apply = origApply
+  UI.Update(true)
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
