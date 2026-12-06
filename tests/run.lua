@@ -12526,6 +12526,67 @@ do
     .. bad .. " changes)")
 end
 
+-- The restore promise as a property: on a fresh profile with some of the player's own text,
+-- 40 random updates (zones, moods, forced and asked-for passes) write what they will; then
+-- /atrp restore puts every field back exactly as it was before Auto TRP first wrote, and
+-- hands every field to the player.
+do
+  local T = ns.TRP
+  local function ser(v, d)
+    d = d or 0
+    if type(v) ~= "table" then return tostring(v) end
+    if d > 8 then return "{...}" end
+    local ks = {}
+    for k in pairs(v) do ks[#ks + 1] = tostring(k) end
+    table.sort(ks)
+    local o = {}
+    for _, k in ipairs(ks) do o[#o + 1] = k .. "=" .. ser(v[k] ~= nil and v[k] or v[tonumber(k)], d + 1) end
+    return "{" .. table.concat(o, ",") .. "}"
+  end
+  local keep = { id = ns.char.profileID, cur = currentID, zone = state.zone, seed = ns.char.seedName }
+  local fresh = deepcopy(profiles[keep.id])
+  fresh.profileName = "Restore Property"
+  local pl = fresh.player
+  pl.character = pl.character or {}; pl.character.CU = "Minding the stall."
+  pl.characteristics = pl.characteristics or {}; pl.characteristics.TI = nil; pl.characteristics.RE = "A loft above the forge"
+  pl.about = { v = 3, TE = 1, T1 = { TX = "My own words, written by hand." } }
+  pl.misc = { v = 1, PE = {} }
+  profiles["propx"] = fresh
+  currentID = "propx"
+  local keepPrint = ns.Print; ns.Print = function() end
+  SlashCmdList.AUTOTRP("use")   -- (Auto TRP takes the profile on, as /atrp use does)
+  ns.Print = keepPrint
+  local before = {}
+  for k, def in pairs(T.FIELDS) do before[k] = ser(def.raw(fresh)) end
+  local beforeTE = fresh.player.about.TE
+  local seed = 41
+  local function rnd(k) seed = (seed * 1103515245 + 12345) % 2147483648; return math.floor(seed / 65536) % k + 1 end
+  local zones = { "Elwynn Forest", "Westfall", "Duskwood", "Redridge Mountains", "Stormwind City" }
+  local wrote = 0
+  for step = 1, 40 do
+    NOW = NOW + 1800 * rnd(4); state.zone = zones[rnd(#zones)]; ns.char.seedName = "restore" .. step
+    ns.Compose.SourcesChanged()
+    if rnd(2) == 1 then ns.UI.Update(true) else ns.UI.Update(false, true) end
+  end
+  for k, def in pairs(T.FIELDS) do if ser(def.raw(fresh)) ~= before[k] then wrote = wrote + 1 end end
+  local ok = T.Restore()
+  local differ, notYours = {}, {}
+  for k, def in pairs(T.FIELDS) do
+    if ser(def.raw(fresh)) ~= before[k] then differ[#differ + 1] = k end
+    local st = T.Status(k)
+    if st ~= "yours" and st ~= "off" then notYours[#notYours + 1] = k end   -- (a field switched off reads "off")
+  end
+  table.sort(differ)
+  check(ok and wrote >= 5 and #differ == 0 and #notYours == 0 and fresh.player.about.TE == beforeTE,
+    "after 40 random updates (" .. wrote .. " fields written), restore puts every field back as it was and hands it to the player: "
+    .. table.concat(differ, ", ") .. " / " .. table.concat(notYours, ", "))
+  profiles["propx"] = nil
+  ns.char.profileID, currentID, state.zone, ns.char.seedName = keep.id, keep.cur, keep.zone, keep.seed
+  ns.db.owned["propx"], ns.db.released["propx"] = nil, nil
+  if ns.db.backup then ns.db.backup["propx"] = nil end
+  ns.Compose.SourcesChanged(); ns.UI.Update(true)
+end
+
 -- (See above, before the kill tally test.) Settings are as they were before the later tests ran.
 do
   local changed = {}
